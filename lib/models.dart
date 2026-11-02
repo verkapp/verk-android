@@ -1,0 +1,136 @@
+import 'package:flutter/painting.dart';
+
+/// Les modèles reprennent les champs de l'instantané `todo.json` du desktop
+/// (src/store_sync.go) pour que la synchronisation git soit compatible.
+
+class Subtask {
+  String id;
+  String title;
+  bool done;
+  int updatedAt;
+  Subtask({required this.id, required this.title, this.done = false, required this.updatedAt});
+}
+
+class Profile {
+  String id;
+  String name;
+  String color; // "#rrggbb"
+  int position;
+  int createdAt;
+  int updatedAt;
+  Profile({
+    required this.id,
+    required this.name,
+    required this.color,
+    required this.position,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  Color get colorValue => parseHex(color);
+}
+
+Color parseHex(String hex) {
+  final h = hex.replaceFirst('#', '');
+  final v = int.tryParse(h.length == 6 ? 'FF$h' : h, radix: 16);
+  return Color(v ?? 0xFF7B6CF0);
+}
+
+String toHex(Color c) =>
+    '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+
+class Task {
+  String id;
+  String profileId;
+  String title;
+  String description;
+  bool done;
+  int position;
+  int createdAt;
+  int? dueAt;
+  int? completedAt;
+  int? startedAt;
+  int timeSpent;
+  int updatedAt;
+  List<Subtask> subtasks;
+
+  Task({
+    required this.id,
+    required this.profileId,
+    required this.title,
+    this.description = '',
+    this.done = false,
+    this.position = 0,
+    required this.createdAt,
+    this.dueAt,
+    this.completedAt,
+    this.startedAt,
+    this.timeSpent = 0,
+    required this.updatedAt,
+    List<Subtask>? subtasks,
+  }) : subtasks = subtasks ?? [];
+}
+
+class Tombstone {
+  final String kind; // profile | task | subtask | image
+  final String id;
+  final String taskId;
+  final int deletedAt;
+  const Tombstone(this.kind, this.id, this.taskId, this.deletedAt);
+}
+
+class Settings {
+  String accent;
+  bool timeTracking;
+  bool showMomentum;
+  Settings({this.accent = 'lavande', this.timeTracking = false, this.showMomentum = true});
+
+  Map<String, dynamic> toJson() =>
+      {'accent': accent, 'timeTracking': timeTracking, 'showMomentum': showMomentum};
+  factory Settings.fromJson(Map<String, dynamic> j) => Settings(
+        accent: j['accent'] ?? 'lavande',
+        timeTracking: j['timeTracking'] ?? false,
+        showMomentum: j['showMomentum'] ?? true,
+      );
+}
+
+/// Configuration de la synchronisation : propre à chaque appareil, jamais synchronisée.
+class SyncConfig {
+  String remote;
+  String user;
+  String token;
+  String branch;
+  bool enabled;
+  int lastAt;
+  String lastError;
+  SyncConfig({
+    this.remote = '',
+    this.user = 'git',
+    this.token = '',
+    this.branch = 'main',
+    this.enabled = true,
+    this.lastAt = 0,
+    this.lastError = '',
+  });
+
+  bool get configured => remote.isNotEmpty;
+
+  Map<String, dynamic> toJson() => {
+        'remote': remote,
+        'user': user,
+        'token': token,
+        'branch': branch,
+        'enabled': enabled,
+        'lastAt': lastAt,
+        'lastError': lastError,
+      };
+  factory SyncConfig.fromJson(Map<String, dynamic> j) => SyncConfig(
+        remote: j['remote'] ?? '',
+        user: j['user'] ?? 'git',
+        token: j['token'] ?? '',
+        branch: j['branch'] ?? 'main',
+        enabled: j['enabled'] ?? true,
+        lastAt: j['lastAt'] ?? 0,
+        lastError: j['lastError'] ?? '',
+      );
+}

@@ -1,0 +1,467 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
+
+import 'dates.dart';
+import 'models.dart';
+import 'snapshot.dart';
+import 'theme.dart';
+
+enum TaskFilter { all, overdue, today, undated }
+
+class Stats {
+  final int open, dueToday, overdue, doneToday, completion;
+  const Stats(this.open, this.dueToday, this.overdue, this.doneToday, this.completion);
+}
+
+/// État de l'application, persisté en local (local-first, comme l'app desktop).
+/// Chaque modification met à jour `updatedAt` et déclenche [onLocalChange],
+/// que la synchronisation utilise pour planifier un envoi.
+class TodoStore extends ChangeNotifier {
+  static const _dataKey = 'todo.data.v2';
+  static const _syncKey = 'todo.sync.v1';
+  static const _uuid = Uuid();
+
+  final SharedPreferences _prefs;
+  List<Task> tasks = [];
+  List<Profile> profiles = [];
+  List<Tombstone> tombstones = [];
+  List<Map<String, dynamic>> images = []; // images du desktop : conservées telles quelles
+  Settings settings = Settings();
+  SyncConfig sync = SyncConfig();
+  String? activeProfileId; // null = tous les profils
+  /// Vrai tant que l'utilisateur n'a rien modifié : permet d'adopter les données d'un dépôt existant
+  /// au premier sync, sans dupliquer les profils de départ.
+  bool pristine = true;
+
+  VoidCallback? onLocalChange;
+
+  TodoStore(this._prefs) {
+    _load();
+  }
+
+  // ---------------------------------------------------------------- persistance
+
+  void _load() {
+    final raw = _prefs.getString(_dataKey);
+    if (raw != null) {
+      try {
+        final j = jsonDecode(raw) as Map<String, dynamic>;
+        _fromSnapshot(Snapshot.decode(jsonEncode(j['snapshot'])));
+        settings = Settings.fromJson(Map<String, dynamic>.from(j['settings'] ?? {}));
+        activeProfileId = j['activeProfileId'];
+        pristine = j['pristine'] ?? false;
+      } catch (_) {
+        tasks = [];
+        profiles = [];
+      }
+    }
+    final rawSync = _prefs.getString(_syncKey);
+    if (rawSync != null) {
+      try {
+        sync = SyncConfig.fromJson(jsonDecode(rawSync) as Map<String, dynamic>);
+      } catch (_) {}
+    }
+    if (profiles.isEmpty) _seedProfiles();
+    if (activeProfileId != null && !profiles.any((p) => p.id == activeProfileId)) activeProfileId = null;
+  }
+
+  void _seedProfiles() {
+    final now = nowMs();
+    profiles = [
+      Profile(id: _uuid.v4(), name: 'Perso', color: toHex(profileColors[0]), position: 0, createdAt: now, updatedAt: now),
+      Profile(id: _uuid.v4(), name: 'Travail', color: toHex(profileColors[1]), position: 1, createdAt: now, updatedAt: now),
+    ];
+  }
+
+  void _persist() {
+    _prefs.setString(
+      _dataKey,
+      jsonEncode({
+        'snapshot': toSnapshot().body(),
+        'settings': settings.toJson(),
+        'activeProfileId': activeProfileId,
+        'pristine': pristine,
+      }),
+    );
+  }
+
+  /// Modification faite par l'utilisateur.
+  void _save() {
+    pristine = false;
+    _persist();
+    notifyListeners();
+    onLocalChange?.call();
+  }
+
+  /// Réglages et profil actif : propres à l'appareil, ils ne déclenchent pas de synchronisation.
+  void _saveLocalOnly() {
+    _persist();
+    notifyListeners();
+  }
+
+  void saveSync(SyncConfig c) {
+    sync = c;
+    _prefs.setString(_syncKey, jsonEncode(c.toJson()));
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------- instantané
+
+  Snapshot toSnapshot() {
+    final subs = <Map<String, dynamic>>[];
+    for (final t in tasks) {
+      for (var i = 0; i < t.subtasks.length; i++) {
+        final s = t.subtasks[i];
+        subs.add({'id': s.id, 'taskId': t.id, 'title': s.title, 'done': s.done, 'position': i, 'updatedAt': s.updatedAt});
+      }
+    }
+    final snap = Snapshot(
+      profiles: [
+        for (final p in profiles)
+          {'id': p.id, 'name': p.name, 'color': p.color, 'position': p.position, 'createdAt': p.createdAt, 'updatedAt': p.updatedAt},
+      ],
+      tasks: [
+        for (final t in tasks)
+          {
+            'id': t.id,
+            'profileId': t.profileId,
+            'title': t.title,
+            'description': t.description,
+            'done': t.done,
+            'position': t.position,
+            'createdAt': t.createdAt,
+            'dueAt': t.dueAt,
+            'completedAt': t.completedAt,
+            'startedAt': t.startedAt,
+            'timeSpent': t.timeSpent,
+            'updatedAt': t.updatedAt,
+          },
+      ],
+      subtasks: subs,
+      images: images,
+      tombstones: [
+        for (final t in tombstones)
+          {'kind': t.kind, 'id': t.id, if (t.taskId.isNotEmpty) 'taskId': t.taskId, 'deletedAt': t.deletedAt},
+      ],
+    );
+    // Ordre canonique, identique au desktop, pour que deux instantanés soient comparables.
+    snap.profiles.sort((a, b) {
+      final p = (a['position'] as int).compareTo(b['position'] as int);
+      if (p != 0) return p;
+      final c = (a['createdAt'] as int).compareTo(b['createdAt'] as int);
+      return c != 0 ? c : (a['id'] as String).compareTo(b['id'] as String);
+    });
+    snap.tasks.sort((a, b) => (a['id'] as String).compareTo(b['id'] as String));
+    snap.subtasks.sort((a, b) {
+      if (a['taskId'] != b['taskId']) return (a['taskId'] as String).compareTo(b['taskId'] as String);
+      final p = (a['position'] as int).compareTo(b['position'] as int);
+      return p != 0 ? p : (a['id'] as String).compareTo(b['id'] as String);
+    });
+    snap.tombstones.sort((a, b) {
+      if (a['kind'] != b['kind']) return (a['kind'] as String).compareTo(b['kind'] as String);
+      return (a['id'] as String).compareTo(b['id'] as String);
+    });
+    return snap;
+  }
+
+  void _fromSnapshot(Snapshot s) {
+    int i(Object? v) => (v as num?)?.toInt() ?? 0;
+    int? oi(Object? v) => (v as num?)?.toInt();
+    final subsByTask = <String, List<Map<String, dynamic>>>{};
+    for (final sub in s.subtasks) {
+      subsByTask.putIfAbsent(sub['taskId'] as String, () => []).add(sub);
+    }
+    profiles = [
+      for (final p in s.profiles)
+        Profile(
+          id: p['id'],
+          name: p['name'] ?? '',
+          color: p['color'] ?? '#7b6cf0',
+          position: i(p['position']),
+          createdAt: i(p['createdAt']),
+          updatedAt: i(p['updatedAt']),
+        ),
+    ];
+    tasks = [
+      for (final t in s.tasks)
+        Task(
+          id: t['id'],
+          profileId: t['profileId'] ?? '',
+          title: t['title'] ?? '',
+          description: t['description'] ?? '',
+          done: t['done'] ?? false,
+          position: i(t['position']),
+          createdAt: i(t['createdAt']),
+          dueAt: oi(t['dueAt']),
+          completedAt: oi(t['completedAt']),
+          startedAt: oi(t['startedAt']),
+          timeSpent: i(t['timeSpent']),
+          updatedAt: i(t['updatedAt']),
+          subtasks: [
+            for (final sub in (subsByTask[t['id']] ?? [])..sort((a, b) => i(a['position']).compareTo(i(b['position']))))
+              Subtask(id: sub['id'], title: sub['title'] ?? '', done: sub['done'] ?? false, updatedAt: i(sub['updatedAt'])),
+          ],
+        ),
+    ];
+    tombstones = [
+      for (final t in s.tombstones) Tombstone(t['kind'], t['id'], t['taskId'] ?? '', i(t['deletedAt'])),
+    ];
+    images = s.images;
+  }
+
+  /// Applique un instantané fusionné. Un chrono en cours sur cet appareil reste local :
+  /// importer un `startedAt` distant lancerait des chronos fantômes partout.
+  void applyMerged(Snapshot merged, {bool keepRunningTimers = true}) {
+    final running = {for (final t in tasks) if (t.startedAt != null && !t.done) t.id: t.startedAt!};
+    _fromSnapshot(merged);
+    for (final t in tasks) {
+      t.startedAt = keepRunningTimers ? running[t.id] : null;
+    }
+    if (profiles.isEmpty) _seedProfiles();
+    if (activeProfileId != null && !profiles.any((p) => p.id == activeProfileId)) activeProfileId = null;
+    _persist();
+    notifyListeners();
+  }
+
+  /// Premier sync d'un appareil vierge : on adopte le dépôt tel quel.
+  void adoptRemote(Snapshot remote) {
+    _fromSnapshot(remote);
+    for (final t in tasks) {
+      t.startedAt = null;
+    }
+    pristine = false;
+    if (profiles.isEmpty) _seedProfiles();
+    activeProfileId = null;
+    _persist();
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------- vues
+
+  Profile? get activeProfile =>
+      activeProfileId == null ? null : profiles.firstWhere((p) => p.id == activeProfileId, orElse: () => profiles.first);
+
+  Profile profileOf(String id) => profiles.firstWhere((p) => p.id == id, orElse: () => profiles.first);
+
+  List<Profile> get orderedProfiles => [...profiles]..sort((a, b) => a.position.compareTo(b.position));
+
+  List<Task> get scoped =>
+      activeProfileId == null ? tasks : tasks.where((t) => t.profileId == activeProfileId).toList();
+
+  List<Task> get openTasks => scoped.where((t) => !t.done).toList()..sort(compareOpen);
+  List<Task> get startedTasks => openTasks.where((t) => t.startedAt != null).toList();
+  List<Task> get idleTasks => openTasks.where((t) => t.startedAt == null).toList();
+
+  List<Task> get doneToday => scoped
+      .where((t) => t.done && t.completedAt != null && isSameDay(dt(t.completedAt!), DateTime.now()))
+      .toList()
+    ..sort((a, b) => b.completedAt!.compareTo(a.completedAt!));
+
+  List<Task> get doneTasks => scoped.where((t) => t.done && t.completedAt != null).toList()
+    ..sort((a, b) => b.completedAt!.compareTo(a.completedAt!));
+
+  Map<String, List<Task>> get history {
+    final out = <String, List<Task>>{};
+    for (final t in doneTasks) {
+      out.putIfAbsent(dayKey(t.completedAt!), () => []).add(t);
+    }
+    return out;
+  }
+
+  Stats get stats {
+    final now = nowMs();
+    final open = scoped.where((t) => !t.done).toList();
+    final done = doneToday.length;
+    final due = open.where((t) => isDueToday(t) && !isOverdue(t, now)).length;
+    final over = open.where((t) => isOverdue(t, now)).length;
+    final denom = done + due + over;
+    return Stats(open.length, due, over, done, denom == 0 ? 0 : (done * 100 / denom).round());
+  }
+
+  // ---------------------------------------------------------------- tâches
+
+  int _topPosition(String profileId) {
+    final ps = tasks.where((t) => t.profileId == profileId).map((t) => t.position);
+    return ps.isEmpty ? 0 : ps.reduce((a, b) => a < b ? a : b) - 1;
+  }
+
+  void _tomb(String kind, String id, [String taskId = '']) {
+    tombstones.removeWhere((t) => t.kind == kind && t.id == id);
+    tombstones.add(Tombstone(kind, id, taskId, nowMs()));
+  }
+
+  Task createTask(String title, {String description = '', int? dueAt, String? profileId}) {
+    final pid = profileId ?? activeProfileId ?? orderedProfiles.first.id;
+    final now = nowMs();
+    final t = Task(
+      id: _uuid.v4(),
+      profileId: pid,
+      title: title.trim(),
+      description: description.trim(),
+      createdAt: now,
+      updatedAt: now,
+      dueAt: dueAt,
+      position: _topPosition(pid),
+    );
+    tasks.add(t);
+    _save();
+    return t;
+  }
+
+  void updateTask(Task t, {required String title, required String description, int? dueAt, String? profileId}) {
+    t.title = title.trim();
+    t.description = description.trim();
+    t.dueAt = dueAt;
+    if (profileId != null && profileId != t.profileId) {
+      t.profileId = profileId;
+      t.position = _topPosition(profileId);
+    }
+    t.updatedAt = nowMs();
+    _save();
+  }
+
+  void setDone(Task t, bool done) {
+    t.done = done;
+    if (done) {
+      t.completedAt = nowMs();
+      if (t.startedAt != null) {
+        t.timeSpent = elapsedMs(t);
+        t.startedAt = null;
+      }
+    } else {
+      t.completedAt = null;
+    }
+    t.updatedAt = nowMs();
+    _save();
+  }
+
+  void toggleStarted(Task t) {
+    if (t.startedAt != null) {
+      t.timeSpent = elapsedMs(t);
+      t.startedAt = null;
+    } else {
+      t.startedAt = nowMs();
+    }
+    t.updatedAt = nowMs();
+    _save();
+  }
+
+  /// Reprendre demain (ou lundi) : reporte l'échéance et met en pause.
+  String defer(Task t) {
+    final day = resumeDay();
+    t.dueAt = resumeDueAt(t);
+    if (t.startedAt != null) {
+      t.timeSpent = elapsedMs(t);
+      t.startedAt = null;
+    }
+    t.updatedAt = nowMs();
+    _save();
+    return day.label;
+  }
+
+  void deleteTask(Task t) {
+    tasks.remove(t);
+    _tomb('task', t.id);
+    _save();
+  }
+
+  /// Réordonne [ordered] en réutilisant le même jeu de positions.
+  void reorder(List<Task> ordered) {
+    final base = ordered.map((t) => t.position).reduce((a, b) => a < b ? a : b);
+    final now = nowMs();
+    for (var i = 0; i < ordered.length; i++) {
+      if (ordered[i].position != base + i) {
+        ordered[i].position = base + i;
+        ordered[i].updatedAt = now;
+      }
+    }
+    _save();
+  }
+
+  // ---------------------------------------------------------------- sous-tâches
+
+  void addSubtask(Task t, String title) {
+    if (title.trim().isEmpty) return;
+    t.subtasks.add(Subtask(id: _uuid.v4(), title: title.trim(), updatedAt: nowMs()));
+    _save();
+  }
+
+  void toggleSubtask(Subtask s) {
+    s.done = !s.done;
+    s.updatedAt = nowMs();
+    _save();
+  }
+
+  void deleteSubtask(Task t, Subtask s) {
+    t.subtasks.remove(s);
+    _tomb('subtask', s.id, t.id);
+    _save();
+  }
+
+  void reorderSubtasks(Task t, int oldIndex, int newIndex) {
+    t.subtasks.insert(newIndex, t.subtasks.removeAt(oldIndex));
+    final now = nowMs();
+    for (final s in t.subtasks) {
+      s.updatedAt = now; // la position fait partie de la sous-tâche dans l'instantané
+    }
+    _save();
+  }
+
+  // ---------------------------------------------------------------- profils
+
+  void setActiveProfile(String? id) {
+    activeProfileId = id;
+    _saveLocalOnly();
+  }
+
+  Profile createProfile(String name) {
+    final now = nowMs();
+    final p = Profile(
+      id: _uuid.v4(),
+      name: name.trim(),
+      color: toHex(profileColors[profiles.length % profileColors.length]),
+      position: profiles.isEmpty ? 0 : profiles.map((p) => p.position).reduce((a, b) => a > b ? a : b) + 1,
+      createdAt: now,
+      updatedAt: now,
+    );
+    profiles.add(p);
+    _save();
+    return p;
+  }
+
+  void updateProfile(Profile p, String name, String color) {
+    if (name.trim().isNotEmpty) p.name = name.trim();
+    p.color = color;
+    p.updatedAt = nowMs();
+    _save();
+  }
+
+  /// Comme sur le desktop : les tâches du profil supprimé passent au profil suivant.
+  bool deleteProfile(Profile p) {
+    if (profiles.length <= 1) return false;
+    final replacement = orderedProfiles.firstWhere((o) => o.id != p.id);
+    final now = nowMs();
+    var next = tasks.where((t) => t.profileId == replacement.id).fold<int>(-1, (m, t) => t.position > m ? t.position : m) + 1;
+    final moved = tasks.where((t) => t.profileId == p.id).toList()..sort(compareOpen);
+    for (final t in moved) {
+      t.profileId = replacement.id;
+      t.position = next++;
+      t.updatedAt = now;
+    }
+    profiles.remove(p);
+    _tomb('profile', p.id);
+    if (activeProfileId == p.id) activeProfileId = null;
+    _save();
+    return true;
+  }
+
+  // ---------------------------------------------------------------- réglages
+
+  void saveSettings(Settings s) {
+    settings = s;
+    _saveLocalOnly();
+  }
+}
