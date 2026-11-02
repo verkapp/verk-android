@@ -14,21 +14,25 @@ import 'theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.dark,
-    systemNavigationBarColor: Tokens.sidebar,
-    systemNavigationBarIconBrightness: Brightness.dark,
-  ));
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.dark,
+      systemNavigationBarColor: Tokens.sidebar,
+      systemNavigationBarIconBrightness: Brightness.dark,
+    ),
+  );
   final store = TodoStore(prefs);
   final sync = SyncService(store);
-  runApp(MultiProvider(
-    providers: [
-      ChangeNotifierProvider.value(value: store),
-      ChangeNotifierProvider.value(value: sync),
-    ],
-    child: const TodoApp(),
-  ));
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: store),
+        ChangeNotifierProvider.value(value: sync),
+      ],
+      child: const TodoApp(),
+    ),
+  );
 }
 
 class TodoApp extends StatelessWidget {
@@ -36,7 +40,9 @@ class TodoApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = accentById(context.select<TodoStore, String>((s) => s.settings.accent));
+    final accent = accentById(
+      context.select<TodoStore, String>((s) => s.settings.accent),
+    );
     return MaterialApp(
       title: 'Todo',
       debugShowCheckedModeBanner: false,
@@ -67,7 +73,9 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     // Récupération au démarrage, comme sur le desktop.
-    WidgetsBinding.instance.addPostFrameCallback((_) => context.read<SyncService>().syncIfStale());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => context.read<SyncService>().syncIfStale(),
+    );
   }
 
   @override
@@ -96,15 +104,33 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     return Scaffold(
       body: IndexedStack(index: _index, children: _pages),
       bottomNavigationBar: Container(
-        decoration: const BoxDecoration(border: Border(top: BorderSide(color: Tokens.line))),
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: Tokens.line)),
+        ),
         child: NavigationBar(
           selectedIndex: _index,
           onDestinationSelected: (i) => setState(() => _index = i),
           destinations: const [
-            NavigationDestination(icon: Icon(Icons.wb_sunny_outlined), selectedIcon: Icon(Icons.wb_sunny_rounded), label: "Aujourd'hui"),
-            NavigationDestination(icon: Icon(Icons.assignment_outlined), selectedIcon: Icon(Icons.assignment_rounded), label: 'Tâches'),
-            NavigationDestination(icon: Icon(Icons.history_rounded), selectedIcon: Icon(Icons.history_rounded), label: 'Historique'),
-            NavigationDestination(icon: Icon(Icons.tune_rounded), selectedIcon: Icon(Icons.tune_rounded), label: 'Réglages'),
+            NavigationDestination(
+              icon: Icon(Icons.wb_sunny_outlined),
+              selectedIcon: Icon(Icons.wb_sunny_rounded),
+              label: "Aujourd'hui",
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.assignment_outlined),
+              selectedIcon: Icon(Icons.assignment_rounded),
+              label: 'Tâches',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.history_rounded),
+              selectedIcon: Icon(Icons.history_rounded),
+              label: 'Historique',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.tune_rounded),
+              selectedIcon: Icon(Icons.tune_rounded),
+              label: 'Réglages',
+            ),
           ],
         ),
       ),

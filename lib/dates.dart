@@ -1,20 +1,57 @@
 import 'models.dart';
 
 const _day = Duration(days: 1);
-const _weekdays = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+const _weekdays = [
+  'lundi',
+  'mardi',
+  'mercredi',
+  'jeudi',
+  'vendredi',
+  'samedi',
+  'dimanche',
+];
 const _weekdaysShort = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
-const _months = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-const _monthsShort = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+const _months = [
+  'janvier',
+  'février',
+  'mars',
+  'avril',
+  'mai',
+  'juin',
+  'juillet',
+  'août',
+  'septembre',
+  'octobre',
+  'novembre',
+  'décembre',
+];
+const _monthsShort = [
+  'janv.',
+  'févr.',
+  'mars',
+  'avr.',
+  'mai',
+  'juin',
+  'juil.',
+  'août',
+  'sept.',
+  'oct.',
+  'nov.',
+  'déc.',
+];
 
 DateTime dt(int ms) => DateTime.fromMillisecondsSinceEpoch(ms);
 int nowMs() => DateTime.now().millisecondsSinceEpoch;
 DateTime startOfDay(DateTime d) => DateTime(d.year, d.month, d.day);
-bool isSameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+bool isSameDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
 String cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 String two(int n) => n.toString().padLeft(2, '0');
 
-bool isOverdue(Task t, [int? now]) => !t.done && t.dueAt != null && t.dueAt! < (now ?? nowMs());
-bool isDueToday(Task t) => !t.done && t.dueAt != null && isSameDay(dt(t.dueAt!), DateTime.now());
+bool isOverdue(Task t, [int? now]) =>
+    !t.done && t.dueAt != null && t.dueAt! < (now ?? nowMs());
+bool isDueToday(Task t) =>
+    !t.done && t.dueAt != null && isSameDay(dt(t.dueAt!), DateTime.now());
 bool hasSpecificTime(int ms) {
   final d = dt(ms);
   return !(d.hour == 23 && d.minute == 59);
@@ -70,7 +107,10 @@ DueMeta? dueMeta(Task t) {
   if (diff == 0) return DueMeta("Aujourd'hui$time", DueTone.today);
   if (diff == 1) return DueMeta('Demain$time', DueTone.soon);
   if (diff > 1 && diff <= 6) {
-    return DueMeta('${_weekdaysShort[dt(due).weekday - 1]} ${formatShortDate(due)}$time', DueTone.soon);
+    return DueMeta(
+      '${_weekdaysShort[dt(due).weekday - 1]} ${formatShortDate(due)}$time',
+      DueTone.soon,
+    );
   }
   return DueMeta('${formatShortDate(due)}$time', DueTone.later);
 }
@@ -78,15 +118,28 @@ DueMeta? dueMeta(Task t) {
 /// Jour de reprise : lundi quand le week-end approche, demain sinon.
 ({DateTime date, String label}) resumeDay() {
   final now = DateTime.now();
-  final ahead = now.weekday == DateTime.friday ? 3 : now.weekday == DateTime.saturday ? 2 : 1;
-  return (date: DateTime(now.year, now.month, now.day + ahead), label: ahead == 1 ? 'demain' : 'lundi');
+  final ahead = now.weekday == DateTime.friday
+      ? 3
+      : now.weekday == DateTime.saturday
+      ? 2
+      : 1;
+  return (
+    date: DateTime(now.year, now.month, now.day + ahead),
+    label: ahead == 1 ? 'demain' : 'lundi',
+  );
 }
 
 int resumeDueAt(Task t) {
   final d = resumeDay().date;
   if (t.dueAt != null && hasSpecificTime(t.dueAt!)) {
     final o = dt(t.dueAt!);
-    return DateTime(d.year, d.month, d.day, o.hour, o.minute).millisecondsSinceEpoch;
+    return DateTime(
+      d.year,
+      d.month,
+      d.day,
+      o.hour,
+      o.minute,
+    ).millisecondsSinceEpoch;
   }
   return DateTime(d.year, d.month, d.day, 23, 59).millisecondsSinceEpoch;
 }
@@ -101,7 +154,9 @@ String createdAgo(int ms) {
   return 'le ${formatShortDate(ms)}';
 }
 
-int elapsedMs(Task t) => t.timeSpent + (t.startedAt != null ? (nowMs() - t.startedAt!).clamp(0, 1 << 60) : 0);
+int elapsedMs(Task t) =>
+    t.timeSpent +
+    (t.startedAt != null ? (nowMs() - t.startedAt!).clamp(0, 1 << 60) : 0);
 
 String formatDuration(int ms) {
   final minutes = ms ~/ 60000;
@@ -111,14 +166,18 @@ String formatDuration(int ms) {
   return r == 0 ? '$h h' : '$h h ${two(r)}';
 }
 
-int subtaskProgress(Task t) =>
-    t.subtasks.isEmpty ? 0 : (t.subtasks.where((s) => s.done).length * 100 / t.subtasks.length).round();
+int subtaskProgress(Task t) => t.subtasks.isEmpty
+    ? 0
+    : (t.subtasks.where((s) => s.done).length * 100 / t.subtasks.length)
+          .round();
 
 int compareOpen(Task a, Task b) {
   if (a.done != b.done) return a.done ? 1 : -1;
   if (a.done) return (b.completedAt ?? 0) - (a.completedAt ?? 0);
   if (a.position != b.position) return a.position.compareTo(b.position);
   if ((a.dueAt == null) != (b.dueAt == null)) return a.dueAt == null ? 1 : -1;
-  if (a.dueAt != null && b.dueAt != null && a.dueAt != b.dueAt) return a.dueAt!.compareTo(b.dueAt!);
+  if (a.dueAt != null && b.dueAt != null && a.dueAt != b.dueAt) {
+    return a.dueAt!.compareTo(b.dueAt!);
+  }
   return b.createdAt - a.createdAt;
 }

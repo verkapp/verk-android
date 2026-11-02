@@ -29,13 +29,13 @@ class SyncService extends ChangeNotifier {
       '${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}sync';
 
   Map<String, Object?> _args(String dir, {String? message}) => {
-        'dir': dir,
-        'remote': store.sync.remote,
-        'user': store.sync.user,
-        'token': store.sync.token,
-        'branch': store.sync.branch,
-        'message': ?message,
-      };
+    'dir': dir,
+    'remote': store.sync.remote,
+    'user': store.sync.user,
+    'token': store.sync.token,
+    'branch': store.sync.branch,
+    'message': ?message,
+  };
 
   /// Envoi différé : plusieurs modifications rapprochées donnent une seule synchro.
   void requestSync() {
@@ -54,7 +54,10 @@ class SyncService extends ChangeNotifier {
   void syncIfStale() {
     final c = store.sync;
     if (!c.configured || !c.enabled || syncing) return;
-    if (_lastRun != null && DateTime.now().difference(_lastRun!) < const Duration(minutes: 1)) return;
+    if (_lastRun != null &&
+        DateTime.now().difference(_lastRun!) < const Duration(minutes: 1)) {
+      return;
+    }
     run();
   }
 
@@ -120,7 +123,8 @@ class SyncService extends ChangeNotifier {
     String? lastReject;
 
     for (var attempt = 0; attempt < _attempts; attempt++) {
-      final remoteExists = await _channel.invokeMethod<bool>('prepare', _args(dir)) ?? false;
+      final remoteExists =
+          await _channel.invokeMethod<bool>('prepare', _args(dir)) ?? false;
 
       if (remoteExists && await file.exists()) {
         final remote = Snapshot.decode(await file.readAsString());
@@ -143,7 +147,11 @@ class SyncService extends ChangeNotifier {
       final host = Platform.localHostname;
       final result = await _channel.invokeMethod<String>(
         'commitPush',
-        _args(dir, message: 'sync: ${host.isEmpty ? 'android' : host} ${DateTime.now().toUtc().toIso8601String()}'),
+        _args(
+          dir,
+          message:
+              'sync: ${host.isEmpty ? 'android' : host} ${DateTime.now().toUtc().toIso8601String()}',
+        ),
       );
       if (result != 'rejected') return;
       lastReject = result;

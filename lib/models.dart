@@ -8,7 +8,12 @@ class Subtask {
   String title;
   bool done;
   int updatedAt;
-  Subtask({required this.id, required this.title, this.done = false, required this.updatedAt});
+  Subtask({
+    required this.id,
+    required this.title,
+    this.done = false,
+    required this.updatedAt,
+  });
 }
 
 class Profile {
@@ -83,15 +88,22 @@ class Settings {
   String accent;
   bool timeTracking;
   bool showMomentum;
-  Settings({this.accent = 'lavande', this.timeTracking = false, this.showMomentum = true});
+  Settings({
+    this.accent = 'lavande',
+    this.timeTracking = false,
+    this.showMomentum = true,
+  });
 
-  Map<String, dynamic> toJson() =>
-      {'accent': accent, 'timeTracking': timeTracking, 'showMomentum': showMomentum};
+  Map<String, dynamic> toJson() => {
+    'accent': accent,
+    'timeTracking': timeTracking,
+    'showMomentum': showMomentum,
+  };
   factory Settings.fromJson(Map<String, dynamic> j) => Settings(
-        accent: j['accent'] ?? 'lavande',
-        timeTracking: j['timeTracking'] ?? false,
-        showMomentum: j['showMomentum'] ?? true,
-      );
+    accent: j['accent'] ?? 'lavande',
+    timeTracking: j['timeTracking'] ?? false,
+    showMomentum: j['showMomentum'] ?? true,
+  );
 }
 
 /// Configuration de la synchronisation : propre à chaque appareil, jamais synchronisée.
@@ -116,21 +128,21 @@ class SyncConfig {
   bool get configured => remote.isNotEmpty;
 
   Map<String, dynamic> toJson() => {
-        'remote': remote,
-        'user': user,
-        'token': token,
-        'branch': branch,
-        'enabled': enabled,
-        'lastAt': lastAt,
-        'lastError': lastError,
-      };
+    'remote': remote,
+    'user': user,
+    'token': token,
+    'branch': branch,
+    'enabled': enabled,
+    'lastAt': lastAt,
+    'lastError': lastError,
+  };
   factory SyncConfig.fromJson(Map<String, dynamic> j) => SyncConfig(
-        remote: j['remote'] ?? '',
-        user: j['user'] ?? 'git',
-        token: j['token'] ?? '',
-        branch: j['branch'] ?? 'main',
-        enabled: j['enabled'] ?? true,
-        lastAt: j['lastAt'] ?? 0,
-        lastError: j['lastError'] ?? '',
-      );
+    remote: j['remote'] ?? '',
+    user: j['user'] ?? 'git',
+    token: j['token'] ?? '',
+    branch: j['branch'] ?? 'main',
+    enabled: j['enabled'] ?? true,
+    lastAt: j['lastAt'] ?? 0,
+    lastError: j['lastError'] ?? '',
+  );
 }

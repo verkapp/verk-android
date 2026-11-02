@@ -17,7 +17,8 @@ class SettingsScreen extends StatelessWidget {
     final s = store.settings;
     final a = context.accent;
 
-    void update({String? accent, bool? timeTracking, bool? showMomentum}) => store.saveSettings(
+    void update({String? accent, bool? timeTracking, bool? showMomentum}) =>
+        store.saveSettings(
           Settings(
             accent: accent ?? s.accent,
             timeTracking: timeTracking ?? s.timeTracking,
@@ -30,38 +31,75 @@ class SettingsScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
           children: [
-            const PageHead(eyebrow: 'Préférences', title: 'Réglages', subtitle: 'Tout reste sur ton téléphone.'),
+            const PageHead(
+              eyebrow: 'Préférences',
+              title: 'Réglages',
+              subtitle: 'Tout reste sur ton téléphone.',
+            ),
             _Section('Apparence', [
-              const Text('Couleur d’accent', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+              const Text(
+                'Couleur d’accent',
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+              ),
               const SizedBox(height: 4),
-              const Text('Boutons, cases, badges et halos.', style: TextStyle(fontSize: 12.5, color: Tokens.muted)),
+              const Text(
+                'Boutons, cases, badges et halos.',
+                style: TextStyle(fontSize: 12.5, color: Tokens.muted),
+              ),
               const SizedBox(height: 14),
-              Wrap(spacing: 10, runSpacing: 10, children: [
-                for (final ac in accents)
-                  GestureDetector(
-                    onTap: () => update(accent: ac.id),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 160),
-                      width: 96,
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      decoration: BoxDecoration(
-                        color: ac.soft,
-                        borderRadius: BorderRadius.circular(Tokens.radiusSm),
-                        border: Border.all(color: s.accent == ac.id ? ac.color : Colors.transparent, width: 2),
-                      ),
-                      child: Column(children: [
-                        Container(
-                          width: 22,
-                          height: 22,
-                          decoration: BoxDecoration(color: ac.color, shape: BoxShape.circle),
-                          child: s.accent == ac.id ? const Icon(Icons.check_rounded, size: 14, color: Colors.white) : null,
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (final ac in accents)
+                    GestureDetector(
+                      onTap: () => update(accent: ac.id),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 160),
+                        width: 96,
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        decoration: BoxDecoration(
+                          color: ac.soft,
+                          borderRadius: BorderRadius.circular(Tokens.radiusSm),
+                          border: Border.all(
+                            color: s.accent == ac.id
+                                ? ac.color
+                                : Colors.transparent,
+                            width: 2,
+                          ),
                         ),
-                        const SizedBox(height: 6),
-                        Text(ac.label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: ac.strong)),
-                      ]),
+                        child: Column(
+                          children: [
+                            Container(
+                              width: 22,
+                              height: 22,
+                              decoration: BoxDecoration(
+                                color: ac.color,
+                                shape: BoxShape.circle,
+                              ),
+                              child: s.accent == ac.id
+                                  ? const Icon(
+                                      Icons.check_rounded,
+                                      size: 14,
+                                      color: Colors.white,
+                                    )
+                                  : null,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              ac.label,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: ac.strong,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
-              ]),
+                ],
+              ),
             ]),
             _Section('Tâches', [
               _Toggle(
@@ -72,15 +110,32 @@ class SettingsScreen extends StatelessWidget {
               ),
             ]),
             _Section('Profils', [
-              for (final p in store.orderedProfiles) _ProfileRow(profile: p, canDelete: store.profiles.length > 1),
+              for (final p in store.orderedProfiles)
+                _ProfileRow(profile: p, canDelete: store.profiles.length > 1),
               const SizedBox(height: 8),
-              Btn('Nouveau profil', icon: Icons.add_rounded, kind: BtnKind.soft, onPressed: () => _promptName(context, 'Nouveau profil', '', (n) => store.createProfile(n))),
+              Btn(
+                'Nouveau profil',
+                icon: Icons.add_rounded,
+                kind: BtnKind.soft,
+                onPressed: () => _promptName(
+                  context,
+                  'Nouveau profil',
+                  '',
+                  (n) => store.createProfile(n),
+                ),
+              ),
             ]),
             const _SyncSection(),
             Center(
               child: Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text('Todo · Android', style: TextStyle(fontSize: 11.5, color: a.strong.withValues(alpha: .6))),
+                child: Text(
+                  'Todo · Android',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: a.strong.withValues(alpha: .6),
+                  ),
+                ),
               ),
             ),
           ],
@@ -90,18 +145,45 @@ class SettingsScreen extends StatelessWidget {
   }
 }
 
-Future<void> _promptName(BuildContext context, String title, String initial, void Function(String) onOk) async {
+Future<void> _promptName(
+  BuildContext context,
+  String title,
+  String initial,
+  void Function(String) onOk,
+) async {
   final c = TextEditingController(text: initial);
   final ok = await showDialog<bool>(
     context: context,
     builder: (d) => AlertDialog(
       backgroundColor: Tokens.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Tokens.radius)),
-      title: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-      content: TextField(controller: c, autofocus: true, maxLength: 40, decoration: const InputDecoration(hintText: 'Nom du profil', counterText: '')),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Tokens.radius),
+      ),
+      title: Text(
+        title,
+        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+      ),
+      content: TextField(
+        controller: c,
+        autofocus: true,
+        maxLength: 40,
+        decoration: const InputDecoration(
+          hintText: 'Nom du profil',
+          counterText: '',
+        ),
+      ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Annuler')),
-        TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('OK', style: TextStyle(fontWeight: FontWeight.w600))),
+        TextButton(
+          onPressed: () => Navigator.pop(d, false),
+          child: const Text('Annuler'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(d, true),
+          child: const Text(
+            'OK',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ),
       ],
     ),
   );
@@ -114,30 +196,61 @@ class _Section extends StatelessWidget {
   const _Section(this.title, this.children);
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 18),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(padding: const EdgeInsets.only(left: 2, bottom: 10), child: Eyebrow(title)),
-          Surface(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children)),
-        ]),
-      );
+    padding: const EdgeInsets.only(bottom: 18),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 10),
+          child: Eyebrow(title),
+        ),
+        Surface(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: children,
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _Toggle extends StatelessWidget {
   final String title, sub;
   final bool value;
   final ValueChanged<bool> onChanged;
-  const _Toggle({required this.title, required this.sub, required this.value, required this.onChanged});
+  const _Toggle({
+    required this.title,
+    required this.sub,
+    required this.value,
+    required this.onChanged,
+  });
   @override
-  Widget build(BuildContext context) => Row(children: [
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
             const SizedBox(height: 2),
-            Text(sub, style: const TextStyle(fontSize: 12.5, color: Tokens.muted)),
-          ]),
+            Text(
+              sub,
+              style: const TextStyle(fontSize: 12.5, color: Tokens.muted),
+            ),
+          ],
         ),
-        Switch(value: value, onChanged: onChanged),
-      ]);
+      ),
+      Switch(value: value, onChanged: onChanged),
+    ],
+  );
 }
 
 class _ProfileRow extends StatelessWidget {
@@ -150,56 +263,117 @@ class _ProfileRow extends StatelessWidget {
     final store = context.read<TodoStore>();
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(children: [
-        PopupMenuButton<int>(
-          tooltip: 'Couleur',
-          color: Tokens.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          onSelected: (i) => store.updateProfile(profile, profile.name, toHex(profileColors[i])),
-          itemBuilder: (_) => [
-            for (var i = 0; i < profileColors.length; i++)
-              PopupMenuItem(value: i, child: Row(children: [
-                Container(width: 16, height: 16, decoration: BoxDecoration(color: profileColors[i], shape: BoxShape.circle)),
-                const SizedBox(width: 10),
-                Text(accents[i].label),
-              ])),
-          ],
-          child: Container(
-            width: 22,
-            height: 22,
-            margin: const EdgeInsets.only(right: 12),
-            decoration: BoxDecoration(color: profile.colorValue, shape: BoxShape.circle),
-          ),
-        ),
-        Expanded(child: Text(profile.name, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500))),
-        IconButton(
-          icon: const Icon(Icons.edit_outlined, size: 18, color: Tokens.muted),
-          onPressed: () => _promptName(context, 'Renommer le profil', profile.name, (n) => store.updateProfile(profile, n, profile.color)),
-        ),
-        if (canDelete)
-          IconButton(
-            icon: const Icon(Icons.delete_outline_rounded, size: 18, color: Tokens.danger),
-            onPressed: () async {
-              final ok = await showDialog<bool>(
-                context: context,
-                builder: (d) => AlertDialog(
-                  backgroundColor: Tokens.surface,
-                  title: Text('Supprimer « ${profile.name} » ?', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-                  content: const Text('Ses tâches seront déplacées vers le profil suivant.', style: TextStyle(color: Tokens.muted)),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Annuler')),
-                    TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('Supprimer', style: TextStyle(color: Tokens.danger))),
-                  ],
+      child: Row(
+        children: [
+          PopupMenuButton<int>(
+            tooltip: 'Couleur',
+            color: Tokens.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            onSelected: (i) => store.updateProfile(
+              profile,
+              profile.name,
+              toHex(profileColors[i]),
+            ),
+            itemBuilder: (_) => [
+              for (var i = 0; i < profileColors.length; i++)
+                PopupMenuItem(
+                  value: i,
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 16,
+                        height: 16,
+                        decoration: BoxDecoration(
+                          color: profileColors[i],
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(accents[i].label),
+                    ],
+                  ),
                 ),
-              );
-              if (ok == true) store.deleteProfile(profile);
-            },
+            ],
+            child: Container(
+              width: 22,
+              height: 22,
+              margin: const EdgeInsets.only(right: 12),
+              decoration: BoxDecoration(
+                color: profile.colorValue,
+                shape: BoxShape.circle,
+              ),
+            ),
           ),
-      ]),
+          Expanded(
+            child: Text(
+              profile.name,
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(
+              Icons.edit_outlined,
+              size: 18,
+              color: Tokens.muted,
+            ),
+            onPressed: () => _promptName(
+              context,
+              'Renommer le profil',
+              profile.name,
+              (n) => store.updateProfile(profile, n, profile.color),
+            ),
+          ),
+          if (canDelete)
+            IconButton(
+              icon: const Icon(
+                Icons.delete_outline_rounded,
+                size: 18,
+                color: Tokens.danger,
+              ),
+              onPressed: () async {
+                final ok = await showDialog<bool>(
+                  context: context,
+                  builder: (d) => AlertDialog(
+                    backgroundColor: Tokens.surface,
+                    title: Text(
+                      'Supprimer « ${profile.name} » ?',
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    content: const Text(
+                      'Ses tâches seront déplacées vers le profil suivant.',
+                      style: TextStyle(color: Tokens.muted),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(d, false),
+                        child: const Text('Annuler'),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(d, true),
+                        child: const Text(
+                          'Supprimer',
+                          style: TextStyle(color: Tokens.danger),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+                if (ok == true) store.deleteProfile(profile);
+              },
+            ),
+        ],
+      ),
     );
   }
 }
-
 
 /// Synchronisation git optionnelle : mêmes principes que l'app desktop.
 class _SyncSection extends StatefulWidget {
@@ -241,7 +415,9 @@ class _SyncSectionState extends State<_SyncSection> {
       return;
     }
     if (_token.text.trim().isEmpty) {
-      setState(() => _error = 'Un token d’accès est nécessaire pour un dépôt privé.');
+      setState(
+        () => _error = 'Un token d’accès est nécessaire pour un dépôt privé.',
+      );
       return;
     }
     setState(() {
@@ -249,14 +425,20 @@ class _SyncSectionState extends State<_SyncSection> {
       _error = null;
     });
     try {
-      final branch = await sync.detectBranch(remote, _user.text.trim(), _token.text.trim());
-      store.saveSync(SyncConfig(
-        remote: remote,
-        user: _user.text.trim().isEmpty ? 'git' : _user.text.trim(),
-        token: _token.text.trim(),
-        branch: branch,
-        enabled: true,
-      ));
+      final branch = await sync.detectBranch(
+        remote,
+        _user.text.trim(),
+        _token.text.trim(),
+      );
+      store.saveSync(
+        SyncConfig(
+          remote: remote,
+          user: _user.text.trim().isEmpty ? 'git' : _user.text.trim(),
+          token: _token.text.trim(),
+          branch: branch,
+          enabled: true,
+        ),
+      );
       await sync.run();
     } catch (e) {
       if (mounted) setState(() => _error = 'Dépôt inaccessible : $e');
@@ -290,20 +472,28 @@ class _SyncSectionState extends State<_SyncSection> {
           controller: _remote,
           keyboardType: TextInputType.url,
           autocorrect: false,
-          decoration: const InputDecoration(labelText: 'Adresse du dépôt', hintText: 'https://github.com/toi/todo-data.git'),
+          decoration: const InputDecoration(
+            labelText: 'Adresse du dépôt',
+            hintText: 'https://github.com/toi/todo-data.git',
+          ),
         ),
         const SizedBox(height: 10),
         TextField(
           controller: _user,
           autocorrect: false,
-          decoration: const InputDecoration(labelText: 'Utilisateur', hintText: 'git'),
+          decoration: const InputDecoration(
+            labelText: 'Utilisateur',
+            hintText: 'git',
+          ),
         ),
         const SizedBox(height: 10),
         TextField(
           controller: _token,
           obscureText: true,
           autocorrect: false,
-          decoration: const InputDecoration(labelText: 'Token d’accès personnel'),
+          decoration: const InputDecoration(
+            labelText: 'Token d’accès personnel',
+          ),
         ),
         const SizedBox(height: 6),
         const Text(
@@ -312,20 +502,35 @@ class _SyncSectionState extends State<_SyncSection> {
         ),
         if (_error != null) ...[
           const SizedBox(height: 10),
-          Text(_error!, style: const TextStyle(fontSize: 12.5, color: Tokens.danger)),
+          Text(
+            _error!,
+            style: const TextStyle(fontSize: 12.5, color: Tokens.danger),
+          ),
         ],
         const SizedBox(height: 14),
-        Btn(_connecting ? 'Connexion…' : 'Connecter et synchroniser', icon: Icons.sync_rounded, onPressed: _connecting ? null : _connect),
+        Btn(
+          _connecting ? 'Connexion…' : 'Connecter et synchroniser',
+          icon: Icons.sync_rounded,
+          onPressed: _connecting ? null : _connect,
+        ),
       ] else ...[
-        Row(children: [
-          Icon(Icons.cloud_done_outlined, size: 18, color: a.strong),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(c.remote.replaceFirst('https://', ''),
-                overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-          ),
-          Pill(c.branch, bg: a.soft, fg: a.strong),
-        ]),
+        Row(
+          children: [
+            Icon(Icons.cloud_done_outlined, size: 18, color: a.strong),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                c.remote.replaceFirst('https://', ''),
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Pill(c.branch, bg: a.soft, fg: a.strong),
+          ],
+        ),
         const SizedBox(height: 12),
         _Toggle(
           title: 'Synchronisation automatique',
@@ -338,30 +543,66 @@ class _SyncSectionState extends State<_SyncSection> {
           },
         ),
         const SizedBox(height: 10),
-        Text(status(), style: const TextStyle(fontSize: 12.5, color: Tokens.muted)),
+        Text(
+          status(),
+          style: const TextStyle(fontSize: 12.5, color: Tokens.muted),
+        ),
         if (c.lastError.isNotEmpty) ...[
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: Tokens.dangerSoft, borderRadius: BorderRadius.circular(10)),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(Icons.error_outline_rounded, size: 16, color: Tokens.danger),
-              const SizedBox(width: 8),
-              Expanded(child: Text(c.lastError, style: const TextStyle(fontSize: 12.2, height: 1.4, color: Tokens.danger))),
-            ]),
+            decoration: BoxDecoration(
+              color: Tokens.dangerSoft,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(
+                  Icons.error_outline_rounded,
+                  size: 16,
+                  color: Tokens.danger,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    c.lastError,
+                    style: const TextStyle(
+                      fontSize: 12.2,
+                      height: 1.4,
+                      color: Tokens.danger,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
         const SizedBox(height: 14),
-        Row(children: [
-          Expanded(child: Btn(sync.syncing ? 'Synchronisation…' : 'Synchroniser', icon: Icons.sync_rounded, onPressed: sync.syncing ? null : () => sync.run())),
-          const SizedBox(width: 10),
-          Btn('Déconnecter', kind: BtnKind.ghost, onPressed: sync.syncing ? null : () async {
-            await sync.disconnect();
-            if (!mounted) return;
-            _token.clear();
-            setState(() => _error = null);
-          }),
-        ]),
+        Row(
+          children: [
+            Expanded(
+              child: Btn(
+                sync.syncing ? 'Synchronisation…' : 'Synchroniser',
+                icon: Icons.sync_rounded,
+                onPressed: sync.syncing ? null : () => sync.run(),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Btn(
+              'Déconnecter',
+              kind: BtnKind.ghost,
+              onPressed: sync.syncing
+                  ? null
+                  : () async {
+                      await sync.disconnect();
+                      if (!mounted) return;
+                      _token.clear();
+                      setState(() => _error = null);
+                    },
+            ),
+          ],
+        ),
       ],
     ]);
   }

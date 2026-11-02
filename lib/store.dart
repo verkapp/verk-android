@@ -13,7 +13,13 @@ enum TaskFilter { all, overdue, today, undated }
 
 class Stats {
   final int open, dueToday, overdue, doneToday, completion;
-  const Stats(this.open, this.dueToday, this.overdue, this.doneToday, this.completion);
+  const Stats(
+    this.open,
+    this.dueToday,
+    this.overdue,
+    this.doneToday,
+    this.completion,
+  );
 }
 
 /// État de l'application, persisté en local (local-first, comme l'app desktop).
@@ -28,7 +34,8 @@ class TodoStore extends ChangeNotifier {
   List<Task> tasks = [];
   List<Profile> profiles = [];
   List<Tombstone> tombstones = [];
-  List<Map<String, dynamic>> images = []; // images du desktop : conservées telles quelles
+  List<Map<String, dynamic>> images =
+      []; // images du desktop : conservées telles quelles
   Settings settings = Settings();
   SyncConfig sync = SyncConfig();
   String? activeProfileId; // null = tous les profils
@@ -50,7 +57,9 @@ class TodoStore extends ChangeNotifier {
       try {
         final j = jsonDecode(raw) as Map<String, dynamic>;
         _fromSnapshot(Snapshot.decode(jsonEncode(j['snapshot'])));
-        settings = Settings.fromJson(Map<String, dynamic>.from(j['settings'] ?? {}));
+        settings = Settings.fromJson(
+          Map<String, dynamic>.from(j['settings'] ?? {}),
+        );
         activeProfileId = j['activeProfileId'];
         pristine = j['pristine'] ?? false;
       } catch (_) {
@@ -65,14 +74,31 @@ class TodoStore extends ChangeNotifier {
       } catch (_) {}
     }
     if (profiles.isEmpty) _seedProfiles();
-    if (activeProfileId != null && !profiles.any((p) => p.id == activeProfileId)) activeProfileId = null;
+    if (activeProfileId != null &&
+        !profiles.any((p) => p.id == activeProfileId)) {
+      activeProfileId = null;
+    }
   }
 
   void _seedProfiles() {
     final now = nowMs();
     profiles = [
-      Profile(id: _uuid.v4(), name: 'Perso', color: toHex(profileColors[0]), position: 0, createdAt: now, updatedAt: now),
-      Profile(id: _uuid.v4(), name: 'Travail', color: toHex(profileColors[1]), position: 1, createdAt: now, updatedAt: now),
+      Profile(
+        id: _uuid.v4(),
+        name: 'Perso',
+        color: toHex(profileColors[0]),
+        position: 0,
+        createdAt: now,
+        updatedAt: now,
+      ),
+      Profile(
+        id: _uuid.v4(),
+        name: 'Travail',
+        color: toHex(profileColors[1]),
+        position: 1,
+        createdAt: now,
+        updatedAt: now,
+      ),
     ];
   }
 
@@ -115,13 +141,27 @@ class TodoStore extends ChangeNotifier {
     for (final t in tasks) {
       for (var i = 0; i < t.subtasks.length; i++) {
         final s = t.subtasks[i];
-        subs.add({'id': s.id, 'taskId': t.id, 'title': s.title, 'done': s.done, 'position': i, 'updatedAt': s.updatedAt});
+        subs.add({
+          'id': s.id,
+          'taskId': t.id,
+          'title': s.title,
+          'done': s.done,
+          'position': i,
+          'updatedAt': s.updatedAt,
+        });
       }
     }
     final snap = Snapshot(
       profiles: [
         for (final p in profiles)
-          {'id': p.id, 'name': p.name, 'color': p.color, 'position': p.position, 'createdAt': p.createdAt, 'updatedAt': p.updatedAt},
+          {
+            'id': p.id,
+            'name': p.name,
+            'color': p.color,
+            'position': p.position,
+            'createdAt': p.createdAt,
+            'updatedAt': p.updatedAt,
+          },
       ],
       tasks: [
         for (final t in tasks)
@@ -144,7 +184,12 @@ class TodoStore extends ChangeNotifier {
       images: images,
       tombstones: [
         for (final t in tombstones)
-          {'kind': t.kind, 'id': t.id, if (t.taskId.isNotEmpty) 'taskId': t.taskId, 'deletedAt': t.deletedAt},
+          {
+            'kind': t.kind,
+            'id': t.id,
+            if (t.taskId.isNotEmpty) 'taskId': t.taskId,
+            'deletedAt': t.deletedAt,
+          },
       ],
     );
     // Ordre canonique, identique au desktop, pour que deux instantanés soient comparables.
@@ -156,12 +201,16 @@ class TodoStore extends ChangeNotifier {
     });
     snap.tasks.sort((a, b) => (a['id'] as String).compareTo(b['id'] as String));
     snap.subtasks.sort((a, b) {
-      if (a['taskId'] != b['taskId']) return (a['taskId'] as String).compareTo(b['taskId'] as String);
+      if (a['taskId'] != b['taskId']) {
+        return (a['taskId'] as String).compareTo(b['taskId'] as String);
+      }
       final p = (a['position'] as int).compareTo(b['position'] as int);
       return p != 0 ? p : (a['id'] as String).compareTo(b['id'] as String);
     });
     snap.tombstones.sort((a, b) {
-      if (a['kind'] != b['kind']) return (a['kind'] as String).compareTo(b['kind'] as String);
+      if (a['kind'] != b['kind']) {
+        return (a['kind'] as String).compareTo(b['kind'] as String);
+      }
       return (a['id'] as String).compareTo(b['id'] as String);
     });
     return snap;
@@ -201,13 +250,22 @@ class TodoStore extends ChangeNotifier {
           timeSpent: i(t['timeSpent']),
           updatedAt: i(t['updatedAt']),
           subtasks: [
-            for (final sub in (subsByTask[t['id']] ?? [])..sort((a, b) => i(a['position']).compareTo(i(b['position']))))
-              Subtask(id: sub['id'], title: sub['title'] ?? '', done: sub['done'] ?? false, updatedAt: i(sub['updatedAt'])),
+            for (final sub
+                in (subsByTask[t['id']] ?? [])..sort(
+                  (a, b) => i(a['position']).compareTo(i(b['position'])),
+                ))
+              Subtask(
+                id: sub['id'],
+                title: sub['title'] ?? '',
+                done: sub['done'] ?? false,
+                updatedAt: i(sub['updatedAt']),
+              ),
           ],
         ),
     ];
     tombstones = [
-      for (final t in s.tombstones) Tombstone(t['kind'], t['id'], t['taskId'] ?? '', i(t['deletedAt'])),
+      for (final t in s.tombstones)
+        Tombstone(t['kind'], t['id'], t['taskId'] ?? '', i(t['deletedAt'])),
     ];
     images = s.images;
   }
@@ -215,13 +273,19 @@ class TodoStore extends ChangeNotifier {
   /// Applique un instantané fusionné. Un chrono en cours sur cet appareil reste local :
   /// importer un `startedAt` distant lancerait des chronos fantômes partout.
   void applyMerged(Snapshot merged, {bool keepRunningTimers = true}) {
-    final running = {for (final t in tasks) if (t.startedAt != null && !t.done) t.id: t.startedAt!};
+    final running = {
+      for (final t in tasks)
+        if (t.startedAt != null && !t.done) t.id: t.startedAt!,
+    };
     _fromSnapshot(merged);
     for (final t in tasks) {
       t.startedAt = keepRunningTimers ? running[t.id] : null;
     }
     if (profiles.isEmpty) _seedProfiles();
-    if (activeProfileId != null && !profiles.any((p) => p.id == activeProfileId)) activeProfileId = null;
+    if (activeProfileId != null &&
+        !profiles.any((p) => p.id == activeProfileId)) {
+      activeProfileId = null;
+    }
     _persist();
     notifyListeners();
   }
@@ -241,27 +305,44 @@ class TodoStore extends ChangeNotifier {
 
   // ---------------------------------------------------------------- vues
 
-  Profile? get activeProfile =>
-      activeProfileId == null ? null : profiles.firstWhere((p) => p.id == activeProfileId, orElse: () => profiles.first);
+  Profile? get activeProfile => activeProfileId == null
+      ? null
+      : profiles.firstWhere(
+          (p) => p.id == activeProfileId,
+          orElse: () => profiles.first,
+        );
 
-  Profile profileOf(String id) => profiles.firstWhere((p) => p.id == id, orElse: () => profiles.first);
+  Profile profileOf(String id) =>
+      profiles.firstWhere((p) => p.id == id, orElse: () => profiles.first);
 
-  List<Profile> get orderedProfiles => [...profiles]..sort((a, b) => a.position.compareTo(b.position));
+  List<Profile> get orderedProfiles =>
+      [...profiles]..sort((a, b) => a.position.compareTo(b.position));
 
-  List<Task> get scoped =>
-      activeProfileId == null ? tasks : tasks.where((t) => t.profileId == activeProfileId).toList();
+  List<Task> get scoped => activeProfileId == null
+      ? tasks
+      : tasks.where((t) => t.profileId == activeProfileId).toList();
 
-  List<Task> get openTasks => scoped.where((t) => !t.done).toList()..sort(compareOpen);
-  List<Task> get startedTasks => openTasks.where((t) => t.startedAt != null).toList();
-  List<Task> get idleTasks => openTasks.where((t) => t.startedAt == null).toList();
+  List<Task> get openTasks =>
+      scoped.where((t) => !t.done).toList()..sort(compareOpen);
+  List<Task> get startedTasks =>
+      openTasks.where((t) => t.startedAt != null).toList();
+  List<Task> get idleTasks =>
+      openTasks.where((t) => t.startedAt == null).toList();
 
-  List<Task> get doneToday => scoped
-      .where((t) => t.done && t.completedAt != null && isSameDay(dt(t.completedAt!), DateTime.now()))
-      .toList()
-    ..sort((a, b) => b.completedAt!.compareTo(a.completedAt!));
+  List<Task> get doneToday =>
+      scoped
+          .where(
+            (t) =>
+                t.done &&
+                t.completedAt != null &&
+                isSameDay(dt(t.completedAt!), DateTime.now()),
+          )
+          .toList()
+        ..sort((a, b) => b.completedAt!.compareTo(a.completedAt!));
 
-  List<Task> get doneTasks => scoped.where((t) => t.done && t.completedAt != null).toList()
-    ..sort((a, b) => b.completedAt!.compareTo(a.completedAt!));
+  List<Task> get doneTasks =>
+      scoped.where((t) => t.done && t.completedAt != null).toList()
+        ..sort((a, b) => b.completedAt!.compareTo(a.completedAt!));
 
   Map<String, List<Task>> get history {
     final out = <String, List<Task>>{};
@@ -278,13 +359,21 @@ class TodoStore extends ChangeNotifier {
     final due = open.where((t) => isDueToday(t) && !isOverdue(t, now)).length;
     final over = open.where((t) => isOverdue(t, now)).length;
     final denom = done + due + over;
-    return Stats(open.length, due, over, done, denom == 0 ? 0 : (done * 100 / denom).round());
+    return Stats(
+      open.length,
+      due,
+      over,
+      done,
+      denom == 0 ? 0 : (done * 100 / denom).round(),
+    );
   }
 
   // ---------------------------------------------------------------- tâches
 
   int _topPosition(String profileId) {
-    final ps = tasks.where((t) => t.profileId == profileId).map((t) => t.position);
+    final ps = tasks
+        .where((t) => t.profileId == profileId)
+        .map((t) => t.position);
     return ps.isEmpty ? 0 : ps.reduce((a, b) => a < b ? a : b) - 1;
   }
 
@@ -293,7 +382,12 @@ class TodoStore extends ChangeNotifier {
     tombstones.add(Tombstone(kind, id, taskId, nowMs()));
   }
 
-  Task createTask(String title, {String description = '', int? dueAt, String? profileId}) {
+  Task createTask(
+    String title, {
+    String description = '',
+    int? dueAt,
+    String? profileId,
+  }) {
     final pid = profileId ?? activeProfileId ?? orderedProfiles.first.id;
     final now = nowMs();
     final t = Task(
@@ -311,7 +405,13 @@ class TodoStore extends ChangeNotifier {
     return t;
   }
 
-  void updateTask(Task t, {required String title, required String description, int? dueAt, String? profileId}) {
+  void updateTask(
+    Task t, {
+    required String title,
+    required String description,
+    int? dueAt,
+    String? profileId,
+  }) {
     t.title = title.trim();
     t.description = description.trim();
     t.dueAt = dueAt;
@@ -385,7 +485,9 @@ class TodoStore extends ChangeNotifier {
 
   void addSubtask(Task t, String title) {
     if (title.trim().isEmpty) return;
-    t.subtasks.add(Subtask(id: _uuid.v4(), title: title.trim(), updatedAt: nowMs()));
+    t.subtasks.add(
+      Subtask(id: _uuid.v4(), title: title.trim(), updatedAt: nowMs()),
+    );
     _save();
   }
 
@@ -405,7 +507,8 @@ class TodoStore extends ChangeNotifier {
     t.subtasks.insert(newIndex, t.subtasks.removeAt(oldIndex));
     final now = nowMs();
     for (final s in t.subtasks) {
-      s.updatedAt = now; // la position fait partie de la sous-tâche dans l'instantané
+      s.updatedAt =
+          now; // la position fait partie de la sous-tâche dans l'instantané
     }
     _save();
   }
@@ -423,7 +526,9 @@ class TodoStore extends ChangeNotifier {
       id: _uuid.v4(),
       name: name.trim(),
       color: toHex(profileColors[profiles.length % profileColors.length]),
-      position: profiles.isEmpty ? 0 : profiles.map((p) => p.position).reduce((a, b) => a > b ? a : b) + 1,
+      position: profiles.isEmpty
+          ? 0
+          : profiles.map((p) => p.position).reduce((a, b) => a > b ? a : b) + 1,
       createdAt: now,
       updatedAt: now,
     );
@@ -444,8 +549,13 @@ class TodoStore extends ChangeNotifier {
     if (profiles.length <= 1) return false;
     final replacement = orderedProfiles.firstWhere((o) => o.id != p.id);
     final now = nowMs();
-    var next = tasks.where((t) => t.profileId == replacement.id).fold<int>(-1, (m, t) => t.position > m ? t.position : m) + 1;
-    final moved = tasks.where((t) => t.profileId == p.id).toList()..sort(compareOpen);
+    var next =
+        tasks
+            .where((t) => t.profileId == replacement.id)
+            .fold<int>(-1, (m, t) => t.position > m ? t.position : m) +
+        1;
+    final moved = tasks.where((t) => t.profileId == p.id).toList()
+      ..sort(compareOpen);
     for (final t in moved) {
       t.profileId = replacement.id;
       t.position = next++;
