@@ -1,6 +1,6 @@
 name: CI
 
-# Build une version de dev (APK debug) à chaque push. Sur main, elle est aussi publiée
+# Build une version de dev (APK release signé avec la clé debug) à chaque push. Sur main, elle est aussi publiée
 # dans la pré-release `dev` ; sur les autres branches, elle reste un artefact du run.
 on:
   push:
@@ -42,16 +42,19 @@ jobs:
         run: flutter test
 
       # Le numéro de build suit le run CI, le nom de version porte le SHA du commit.
-      - name: Build APK debug
+      # Build release (R8 + arm/arm64 seulement) : ~35 Mo contre ~160 Mo en debug, bien plus fiable à
+      # télécharger et à installer. Signé avec la clé debug, donc non publiable sur le Play Store.
+      - name: Build APK
         run: >
-          flutter build apk --debug
+          flutter build apk --release
+          --target-platform android-arm,android-arm64
           --build-number=${{ github.run_number }}
           --build-name=0.0.0-dev.${GITHUB_SHA::7}
 
       - name: Préparer l'APK et son empreinte
         run: |
           mkdir dist
-          cp build/app/outputs/flutter-apk/app-debug.apk dist/todo-dev.apk
+          cp build/app/outputs/flutter-apk/app-release.apk dist/todo-dev.apk
           (cd dist && sha256sum todo-dev.apk > todo-dev.apk.sha256)
 
       - uses: actions/upload-artifact@v4
