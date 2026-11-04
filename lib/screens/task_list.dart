@@ -46,6 +46,14 @@ class _TaskListScreenState extends State<TaskListScreen> {
     _quick.clear();
   }
 
+  Future<void> _newTask() async {
+    final created = await openTaskEditor(
+      context,
+      initialTitle: _quick.text.trim(),
+    );
+    if (created == true && mounted) _quick.clear();
+  }
+
   void _toast(String text) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -235,7 +243,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
 
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => openTaskEditor(context),
+        onPressed: _newTask,
         backgroundColor: a.color,
         foregroundColor: Colors.white,
         elevation: 2,

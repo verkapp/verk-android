@@ -7,14 +7,22 @@ import '../store.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-Future<void> openTaskEditor(BuildContext context, {Task? task}) {
-  return Navigator.of(context)
-      .push(MaterialPageRoute(builder: (_) => TaskEditor(task: task)));
+Future<bool?> openTaskEditor(
+  BuildContext context, {
+  Task? task,
+  String? initialTitle,
+}) {
+  return Navigator.of(context).push<bool>(
+    MaterialPageRoute(
+      builder: (_) => TaskEditor(task: task, initialTitle: initialTitle),
+    ),
+  );
 }
 
 class TaskEditor extends StatefulWidget {
   final Task? task;
-  const TaskEditor({super.key, this.task});
+  final String? initialTitle;
+  const TaskEditor({super.key, this.task, this.initialTitle});
   @override
   State<TaskEditor> createState() => _TaskEditorState();
 }
@@ -32,7 +40,10 @@ class _TaskEditorState extends State<TaskEditor> {
   void initState() {
     super.initState();
     _task = widget.task;
-    _title = TextEditingController(text: _task?.title ?? '');
+    _title = TextEditingController(
+      text: _task?.title ?? widget.initialTitle ?? '',
+    );
+    _title.selection = TextSelection.collapsed(offset: _title.text.length);
     _desc = TextEditingController(text: _task?.description ?? '');
     final due = _task?.dueAt;
     _date = due == null ? null : startOfDay(dt(due));
@@ -86,7 +97,7 @@ class _TaskEditorState extends State<TaskEditor> {
         profileId: _profileId,
       );
     }
-    Navigator.of(context).pop();
+    Navigator.of(context).pop(true);
   }
 
   Future<void> _pickDate() async {
