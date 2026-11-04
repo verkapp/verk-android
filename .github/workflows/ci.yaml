@@ -1,6 +1,6 @@
 name: CI
 
-# Build une version de dev (APK release signé avec la clé debug) à chaque push. Sur main, elle est aussi publiée
+# Build une version de dev (APK release signé avec la clé de release stable) à chaque push. Sur main, elle est aussi publiée
 # dans la pré-release `dev` ; sur les autres branches, elle reste un artefact du run.
 on:
   push:
@@ -35,6 +35,20 @@ jobs:
       - name: Dépendances
         run: flutter pub get
 
+      # Restaure la clé de release stable depuis les secrets (même conventions
+      # que gpx-companion). Le fichier est ignoré par git et vit uniquement sur
+      # le runner : chaque build porte donc la même signature et Android accepte
+      # la mise à jour par-dessus l'installation précédente.
+      - name: Restaurer la clé de signature
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::RELEASE_KEYSTORE_BASE64 est absent : impossible de signer l'APK."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > release.jks
+
       - name: Analyse statique
         run: flutter analyze
 
@@ -43,8 +57,14 @@ jobs:
 
       # Le numéro de build suit le run CI, le nom de version porte le SHA du commit.
       # Build release (R8 + arm/arm64 seulement) : ~35 Mo contre ~160 Mo en debug, bien plus fiable à
-      # télécharger et à installer. Signé avec la clé debug, donc non publiable sur le Play Store.
+      # télécharger et à installer. Signé avec la clé de release stable, donc les mises à jour
+      # s'installent par-dessus les précédentes.
       - name: Build APK
+        env:
+          KEYSTORE_PATH: ../release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: >
           flutter build apk --release
           --target-platform android-arm,android-arm64
