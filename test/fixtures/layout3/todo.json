@@ -1,0 +1,5 @@
+{
+  "version": 3,
+  "layout": "profiles/\u003cprofil\u003e/tasks/\u003ctâche\u003e.json",
+  "note": "Les tâches sont rangées dans profiles/. Mets Verk à jour sur cet appareil pour synchroniser."
+}

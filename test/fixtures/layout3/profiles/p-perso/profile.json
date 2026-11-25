@@ -1,0 +1,9 @@
+{
+  "id": "p-perso",
+  "name": "Perso",
+  "color": "#7b6cf0",
+  "position": 0,
+  "createdAt": 1,
+  "updatedAt": 2,
+  "autoDeferAt": "18:30"
+}

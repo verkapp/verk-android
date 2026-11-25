@@ -8,9 +8,10 @@ import 'package:path_provider/path_provider.dart';
 import 'dates.dart';
 import 'snapshot.dart';
 import 'store.dart';
+import 'sync_layout.dart';
 
-/// Synchronisation git, compatible avec l'app desktop : `todo.json` dans un dépôt
-/// que l'on fetch, fusionne, commit puis push. Le transport git passe par JGit (Kotlin).
+/// Synchronisation git, compatible avec l'app desktop (Verk 3.0) : un fichier par
+/// tâche dans un dépôt que l'on fetch, fusionne, commit puis push (voir sync_layout.dart). Le transport git passe par JGit (Kotlin).
 class SyncService extends ChangeNotifier {
   static const _channel = MethodChannel('todo/git');
   static const _debounce = Duration(seconds: 8);
@@ -119,38 +120,41 @@ class SyncService extends ChangeNotifier {
 
   Future<void> _perform() async {
     final dir = await _dir();
-    final file = File('$dir${Platform.pathSeparator}todo.json');
     String? lastReject;
 
     for (var attempt = 0; attempt < _attempts; attempt++) {
       final remoteExists =
           await _channel.invokeMethod<bool>('prepare', _args(dir)) ?? false;
 
-      if (remoteExists && await file.exists()) {
-        final remote = Snapshot.decode(await file.readAsString());
+      // Un todo.json au format 2 (Todo, Verk 2.0) est migré par l'écriture
+      // ci-dessous ; le commit le dit.
+      var migrating = false;
+      if (remoteExists) {
+        final repo = readRepoSnapshot(dir, nowMs());
+        migrating = repo.legacy;
+        final remote = repo.snapshot;
         if (store.pristine && remote.profiles.isNotEmpty) {
           // Appareil vierge : on reprend le dépôt tel quel plutôt que de dupliquer les profils de départ.
           store.adoptRemote(remote);
         } else {
           final local = store.toSnapshot();
           final merged = mergeSnapshots(local, remote, nowMs());
-          // Un chrono en cours reste propre à cet appareil (il est aussi retiré de l'export ci-dessous).
+          // Un chrono en cours reste propre à cet appareil.
           if (!merged.sameAs(local)) store.applyMerged(merged);
         }
       }
 
-      await file.parent.create(recursive: true);
-      final tmp = File('${file.path}.tmp');
-      await tmp.writeAsString(store.toSnapshot().encode());
-      await tmp.rename(file.path);
+      await Directory(dir).create(recursive: true);
+      writeSnapshotTree(dir, store.toSnapshot());
 
       final host = Platform.localHostname;
       final result = await _channel.invokeMethod<String>(
         'commitPush',
         _args(
           dir,
-          message:
-              'sync: ${host.isEmpty ? 'android' : host} ${DateTime.now().toUtc().toIso8601String()}',
+          message: migrating
+              ? migrationCommitMessage
+              : 'sync: ${host.isEmpty ? 'android' : host} ${DateTime.now().toUtc().toIso8601String()}',
         ),
       );
       if (result != 'rejected') return;

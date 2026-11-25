@@ -1,0 +1,15 @@
+{
+  "tombstones": [
+    {
+      "kind": "subtask",
+      "id": "s-gone",
+      "taskId": "t-b",
+      "deletedAt": 51
+    },
+    {
+      "kind": "task",
+      "id": "t-gone",
+      "deletedAt": 50
+    }
+  ]
+}
