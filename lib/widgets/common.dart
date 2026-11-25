@@ -304,3 +304,74 @@ class EmptyState extends StatelessWidget {
     decoration: BoxDecoration(color: c, shape: BoxShape.circle),
   );
 }
+
+/// Le logo de Verk : le monogramme « v. » sur une pastille à l'accent, suivi du
+/// mot « verk. », comme dans la barre latérale de l'app desktop.
+class VerkBrand extends StatelessWidget {
+  final double size;
+  const VerkBrand({super.key, this.size = 30});
+  @override
+  Widget build(BuildContext context) {
+    final a = context.accent;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            color: a.color,
+            borderRadius: BorderRadius.circular(size * .3),
+          ),
+          child: CustomPaint(painter: _MonogramPainter()),
+        ),
+        SizedBox(width: size / 3),
+        Text.rich(
+          TextSpan(
+            text: 'verk',
+            children: [
+              TextSpan(
+                text: '.',
+                style: TextStyle(color: a.color),
+              ),
+            ],
+          ),
+          style: TextStyle(
+            fontSize: size * .58,
+            fontWeight: FontWeight.w600,
+            letterSpacing: -size * .02,
+            color: Tokens.text,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Tracé du monogramme sur la grille 64 × 64 de verk/build/icon/appicon.svg.
+class _MonogramPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 64, size.height / 64);
+    canvas.drawPath(
+      Path()
+        ..moveTo(17, 21.5)
+        ..lineTo(27, 42.5)
+        ..lineTo(37, 21.5),
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 7
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawCircle(
+      const Offset(46, 40.5),
+      5.2,
+      Paint()..color = Colors.white.withValues(alpha: .62),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_MonogramPainter old) => false;
+}

@@ -47,7 +47,7 @@ class TodoApp extends StatelessWidget {
       context.select<TodoStore, String>((s) => s.settings.accent),
     );
     return MaterialApp(
-      title: 'Todo',
+      title: 'Verk',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(accent),
       locale: const Locale('fr', 'FR'),

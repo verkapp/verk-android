@@ -136,12 +136,18 @@ class SettingsScreen extends StatelessWidget {
             Center(
               child: Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  'Todo · Android',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: a.strong.withValues(alpha: .6),
-                  ),
+                child: Column(
+                  children: [
+                    const VerkBrand(size: 26),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Android',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: a.strong.withValues(alpha: .6),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

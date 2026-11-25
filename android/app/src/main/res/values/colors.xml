@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fond de l'app, Tokens.bg dans lib/theme.dart. -->
+    <color name="verk_bg">#FBFAF8</color>
+</resources>

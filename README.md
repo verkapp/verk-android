@@ -1,17 +1,8 @@
-# todo_android
+# Verk pour Android
 
-A new Flutter project.
+L'app Android de [Verk](../verk) : mêmes tâches, profils et synchronisation Git que l'app desktop.
 
-## Getting Started
-
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+L'icône reprend le monogramme « v. » de Verk desktop (`verk/build/icon/appicon.svg`) :
+icône adaptative en vecteurs (`android/app/src/main/res/drawable/ic_launcher_*.xml`) et
+PNG hérités exportés depuis le SVG, par exemple avec
+`rsvg-convert -w 192 -h 192 appicon.svg -o mipmap-xxxhdpi/ic_launcher.png`.

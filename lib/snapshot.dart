@@ -31,7 +31,7 @@ class Snapshot {
     final version = (j['version'] ?? 0) as int;
     if (version > snapshotVersion) {
       throw FormatException(
-        'instantané créé par une version plus récente de Todo ($version)',
+        'instantané créé par une version plus récente de Verk ($version)',
       );
     }
     return Snapshot(
