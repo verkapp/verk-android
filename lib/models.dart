@@ -23,6 +23,9 @@ class Profile {
   int position;
   int createdAt;
   int updatedAt;
+
+  /// Heure « HH:MM » du report automatique des tâches du jour non terminées ; vide = désactivé.
+  String autoDeferAt;
   Profile({
     required this.id,
     required this.name,
@@ -30,6 +33,7 @@ class Profile {
     required this.position,
     required this.createdAt,
     required this.updatedAt,
+    this.autoDeferAt = '',
   });
 
   Color get colorValue => parseHex(color);
@@ -50,6 +54,9 @@ class Task {
   String title;
   String description;
   bool done;
+
+  /// Tâche fermée (done = true) sans avoir été faite : « pas à faire ».
+  bool wontDo;
   int position;
   int createdAt;
   int? dueAt;
@@ -65,6 +72,7 @@ class Task {
     required this.title,
     this.description = '',
     this.done = false,
+    this.wontDo = false,
     this.position = 0,
     required this.createdAt,
     this.dueAt,

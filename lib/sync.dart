@@ -51,14 +51,14 @@ class SyncService extends ChangeNotifier {
   }
 
   /// Synchro au démarrage / retour au premier plan, au plus une fois par minute.
-  void syncIfStale() {
+  Future<void> syncIfStale() async {
     final c = store.sync;
     if (!c.configured || !c.enabled || syncing) return;
     if (_lastRun != null &&
         DateTime.now().difference(_lastRun!) < const Duration(minutes: 1)) {
       return;
     }
-    run();
+    await run();
   }
 
   /// Teste l'accès au dépôt et détecte sa branche par défaut.

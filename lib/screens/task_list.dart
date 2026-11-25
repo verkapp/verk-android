@@ -67,7 +67,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
     final store = context.watch<TodoStore>();
     final a = context.accent;
     final stats = store.stats;
-    final done = store.doneTasks.length;
+    final done = store.completedTasks.length;
     final now = nowMs();
 
     final idle = store.idleTasks;
@@ -131,6 +131,10 @@ class _TaskListScreenState extends State<TaskListScreen> {
       onToggle: () => store.setDone(t, !t.done),
       onStart: () => store.toggleStarted(t),
       onDefer: () => _toast('Reprise ${store.defer(t)}'),
+      onDrop: () {
+        store.setWontDo(t);
+        _toast('Tâche classée comme pas à faire.');
+      },
     );
 
     Widget reorderable(List<Task> list) => ReorderableListView.builder(

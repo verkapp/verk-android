@@ -8,7 +8,7 @@ import 'common.dart';
 class TaskCard extends StatelessWidget {
   final Task task;
   final bool timeTracking;
-  final VoidCallback onOpen, onToggle, onStart, onDefer;
+  final VoidCallback onOpen, onToggle, onStart, onDefer, onDrop;
   final Widget? dragHandle;
 
   const TaskCard({
@@ -19,6 +19,7 @@ class TaskCard extends StatelessWidget {
     required this.onToggle,
     required this.onStart,
     required this.onDefer,
+    required this.onDrop,
     this.dragHandle,
   });
 
@@ -66,7 +67,11 @@ class TaskCard extends StatelessWidget {
               ],
               Padding(
                 padding: const EdgeInsets.only(top: 1),
-                child: _Checkbox(checked: task.done, onTap: onToggle),
+                child: _Checkbox(
+                  checked: task.done,
+                  wontDo: task.wontDo,
+                  onTap: onToggle,
+                ),
               ),
               const SizedBox(width: 13),
               Expanded(
@@ -93,6 +98,12 @@ class TaskCard extends StatelessWidget {
                             decorationThickness: 1,
                           ),
                         ),
+                        if (task.wontDo)
+                          const Pill(
+                            'Pas à faire',
+                            bg: Tokens.surfaceMuted,
+                            fg: Tokens.muted,
+                          ),
                         if (due != null) _duePill(a, due),
                       ],
                     ),
@@ -120,6 +131,11 @@ class TaskCard extends StatelessWidget {
                 ),
               ),
               if (!task.done) ...[
+                _IconAction(
+                  icon: Icons.block_rounded,
+                  tooltip: 'Ne pas faire',
+                  onTap: onDrop,
+                ),
                 _IconAction(
                   icon: Icons.wb_twilight_rounded,
                   tooltip: 'Reprendre ${resumeDay().label}',
@@ -188,9 +204,13 @@ class TaskCard extends StatelessWidget {
 }
 
 class _Checkbox extends StatelessWidget {
-  final bool checked;
+  final bool checked, wontDo;
   final VoidCallback onTap;
-  const _Checkbox({required this.checked, required this.onTap});
+  const _Checkbox({
+    required this.checked,
+    required this.onTap,
+    this.wontDo = false,
+  });
   @override
   Widget build(BuildContext context) {
     final a = context.accent;
@@ -204,14 +224,24 @@ class _Checkbox extends StatelessWidget {
           width: 21,
           height: 21,
           decoration: BoxDecoration(
-            color: checked ? a.color : Tokens.surface,
+            color: wontDo
+                ? Tokens.surfaceMuted
+                : checked
+                ? a.color
+                : Tokens.surface,
             borderRadius: BorderRadius.circular(7),
             border: Border.all(
-              color: checked ? a.color : Tokens.checkBorder,
+              color: wontDo
+                  ? Tokens.lineStrong
+                  : checked
+                  ? a.color
+                  : Tokens.checkBorder,
               width: 1.5,
             ),
           ),
-          child: checked
+          child: wontDo
+              ? const Icon(Icons.close_rounded, size: 14, color: Tokens.muted)
+              : checked
               ? const Icon(Icons.check_rounded, size: 14, color: Colors.white)
               : null,
         ),

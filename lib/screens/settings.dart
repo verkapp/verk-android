@@ -124,6 +124,13 @@ class SettingsScreen extends StatelessWidget {
                   (n) => store.createProfile(n),
                 ),
               ),
+              const SizedBox(height: 12),
+              const Text(
+                'Le report automatique déplace à demain (ou lundi) les tâches en retard '
+                'ou prévues ce jour-là ; une tâche planifiée après l’heure choisie reste en place. '
+                'Si l’app était fermée, le report se fait à son ouverture.',
+                style: TextStyle(fontSize: 12, color: Tokens.muted2),
+              ),
             ]),
             const _SyncSection(),
             Center(
@@ -263,112 +270,179 @@ class _ProfileRow extends StatelessWidget {
     final store = context.read<TodoStore>();
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          PopupMenuButton<int>(
-            tooltip: 'Couleur',
-            color: Tokens.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            onSelected: (i) => store.updateProfile(
-              profile,
-              profile.name,
-              toHex(profileColors[i]),
-            ),
-            itemBuilder: (_) => [
-              for (var i = 0; i < profileColors.length; i++)
-                PopupMenuItem(
-                  value: i,
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 16,
-                        height: 16,
-                        decoration: BoxDecoration(
-                          color: profileColors[i],
-                          shape: BoxShape.circle,
-                        ),
+          _header(context, store),
+          _AutoDefer(profile: profile),
+        ],
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context, TodoStore store) {
+    return Row(
+      children: [
+        PopupMenuButton<int>(
+          tooltip: 'Couleur',
+          color: Tokens.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          onSelected: (i) => store.updateProfile(
+            profile,
+            profile.name,
+            toHex(profileColors[i]),
+          ),
+          itemBuilder: (_) => [
+            for (var i = 0; i < profileColors.length; i++)
+              PopupMenuItem(
+                value: i,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 16,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        color: profileColors[i],
+                        shape: BoxShape.circle,
                       ),
-                      const SizedBox(width: 10),
-                      Text(accents[i].label),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(accents[i].label),
+                  ],
                 ),
-            ],
-            child: Container(
-              width: 22,
-              height: 22,
-              margin: const EdgeInsets.only(right: 12),
-              decoration: BoxDecoration(
-                color: profile.colorValue,
-                shape: BoxShape.circle,
               ),
+          ],
+          child: Container(
+            width: 22,
+            height: 22,
+            margin: const EdgeInsets.only(right: 12),
+            decoration: BoxDecoration(
+              color: profile.colorValue,
+              shape: BoxShape.circle,
             ),
           ),
-          Expanded(
-            child: Text(
-              profile.name,
-              style: const TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
+        ),
+        Expanded(
+          child: Text(
+            profile.name,
+            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
           ),
+        ),
+        IconButton(
+          icon: const Icon(Icons.edit_outlined, size: 18, color: Tokens.muted),
+          onPressed: () => _promptName(
+            context,
+            'Renommer le profil',
+            profile.name,
+            (n) => store.updateProfile(profile, n, profile.color),
+          ),
+        ),
+        if (canDelete)
           IconButton(
             icon: const Icon(
-              Icons.edit_outlined,
+              Icons.delete_outline_rounded,
               size: 18,
-              color: Tokens.muted,
+              color: Tokens.danger,
             ),
-            onPressed: () => _promptName(
-              context,
-              'Renommer le profil',
-              profile.name,
-              (n) => store.updateProfile(profile, n, profile.color),
+            onPressed: () async {
+              final ok = await showDialog<bool>(
+                context: context,
+                builder: (d) => AlertDialog(
+                  backgroundColor: Tokens.surface,
+                  title: Text(
+                    'Supprimer « ${profile.name} » ?',
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  content: const Text(
+                    'Ses tâches seront déplacées vers le profil suivant.',
+                    style: TextStyle(color: Tokens.muted),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(d, false),
+                      child: const Text('Annuler'),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.pop(d, true),
+                      child: const Text(
+                        'Supprimer',
+                        style: TextStyle(color: Tokens.danger),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+              if (ok == true) store.deleteProfile(profile);
+            },
+          ),
+      ],
+    );
+  }
+}
+
+/// Report automatique d'un profil : interrupteur + heure, comme sur le desktop.
+class _AutoDefer extends StatelessWidget {
+  static const _defaultAt = '18:00';
+  final Profile profile;
+  const _AutoDefer({required this.profile});
+
+  Future<void> _pickTime(BuildContext context, TodoStore store) async {
+    final current = parseClock(profile.autoDeferAt);
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(
+        hour: current?.hour ?? 18,
+        minute: current?.minute ?? 0,
+      ),
+      helpText: 'Heure du report',
+      builder: (c, child) => MediaQuery(
+        data: MediaQuery.of(c).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
+    );
+    if (picked == null) return;
+    final at = '${two(picked.hour)}:${two(picked.minute)}';
+    if (at != profile.autoDeferAt) store.setProfileAutoDefer(profile, at);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.read<TodoStore>();
+    final a = context.accent;
+    final on = profile.autoDeferAt.isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.only(left: 34),
+      child: Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'Reporter les tâches du jour non terminées',
+              style: TextStyle(fontSize: 12.5, color: Tokens.muted),
             ),
           ),
-          if (canDelete)
-            IconButton(
-              icon: const Icon(
-                Icons.delete_outline_rounded,
-                size: 18,
-                color: Tokens.danger,
+          if (on)
+            TextButton(
+              onPressed: () => _pickTime(context, store),
+              style: TextButton.styleFrom(
+                foregroundColor: a.strong,
+                visualDensity: VisualDensity.compact,
+                textStyle: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-              onPressed: () async {
-                final ok = await showDialog<bool>(
-                  context: context,
-                  builder: (d) => AlertDialog(
-                    backgroundColor: Tokens.surface,
-                    title: Text(
-                      'Supprimer « ${profile.name} » ?',
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    content: const Text(
-                      'Ses tâches seront déplacées vers le profil suivant.',
-                      style: TextStyle(color: Tokens.muted),
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(d, false),
-                        child: const Text('Annuler'),
-                      ),
-                      TextButton(
-                        onPressed: () => Navigator.pop(d, true),
-                        child: const Text(
-                          'Supprimer',
-                          style: TextStyle(color: Tokens.danger),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-                if (ok == true) store.deleteProfile(profile);
-              },
+              child: Text('à ${profile.autoDeferAt}'),
             ),
+          Switch(
+            value: on,
+            onChanged: (v) =>
+                store.setProfileAutoDefer(profile, v ? _defaultAt : ''),
+          ),
         ],
       ),
     );

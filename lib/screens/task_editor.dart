@@ -185,6 +185,24 @@ class _TaskEditorState extends State<TaskEditor> {
           ),
         ),
         actions: [
+          if (task != null && !task.done)
+            IconButton(
+              icon: const Icon(Icons.block_rounded, color: Tokens.muted),
+              tooltip: 'Ne pas faire',
+              onPressed: () {
+                final messenger = ScaffoldMessenger.of(context);
+                store.setWontDo(task);
+                Navigator.pop(context);
+                messenger
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    const SnackBar(
+                      content: Text('Tâche classée comme pas à faire.'),
+                      duration: Duration(seconds: 2),
+                    ),
+                  );
+              },
+            ),
           if (task != null)
             IconButton(
               icon: const Icon(

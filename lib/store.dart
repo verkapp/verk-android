@@ -28,6 +28,10 @@ class Stats {
 class TodoStore extends ChangeNotifier {
   static const _dataKey = 'todo.data.v2';
   static const _syncKey = 'todo.sync.v1';
+
+  /// Dernier passage du report automatique, par profil. Propre à l'appareil
+  /// (jamais synchronisé), comme `auto_defer_last_<id>` sur le desktop.
+  static const _autoDeferKey = 'todo.autodefer.v1';
   static const _uuid = Uuid();
 
   final SharedPreferences _prefs;
@@ -161,6 +165,8 @@ class TodoStore extends ChangeNotifier {
             'position': p.position,
             'createdAt': p.createdAt,
             'updatedAt': p.updatedAt,
+            // Omis quand vide, comme le desktop, pour garder des instantanés identiques.
+            if (p.autoDeferAt.isNotEmpty) 'autoDeferAt': p.autoDeferAt,
           },
       ],
       tasks: [
@@ -171,6 +177,7 @@ class TodoStore extends ChangeNotifier {
             'title': t.title,
             'description': t.description,
             'done': t.done,
+            if (t.done && t.wontDo) 'wontDo': true,
             'position': t.position,
             'createdAt': t.createdAt,
             'dueAt': t.dueAt,
@@ -232,6 +239,7 @@ class TodoStore extends ChangeNotifier {
           position: i(p['position']),
           createdAt: i(p['createdAt']),
           updatedAt: i(p['updatedAt']),
+          autoDeferAt: p['autoDeferAt'] ?? '',
         ),
     ];
     tasks = [
@@ -242,6 +250,7 @@ class TodoStore extends ChangeNotifier {
           title: t['title'] ?? '',
           description: t['description'] ?? '',
           done: t['done'] ?? false,
+          wontDo: (t['done'] ?? false) && (t['wontDo'] ?? false),
           position: i(t['position']),
           createdAt: i(t['createdAt']),
           dueAt: oi(t['dueAt']),
@@ -344,6 +353,9 @@ class TodoStore extends ChangeNotifier {
       scoped.where((t) => t.done && t.completedAt != null).toList()
         ..sort((a, b) => b.completedAt!.compareTo(a.completedAt!));
 
+  /// Tâches fermées réellement faites (sans les « pas à faire »).
+  List<Task> get completedTasks => doneTasks.where((t) => !t.wontDo).toList();
+
   Map<String, List<Task>> get history {
     final out = <String, List<Task>>{};
     for (final t in doneTasks) {
@@ -355,7 +367,7 @@ class TodoStore extends ChangeNotifier {
   Stats get stats {
     final now = nowMs();
     final open = scoped.where((t) => !t.done).toList();
-    final done = doneToday.length;
+    final done = doneToday.where((t) => !t.wontDo).length;
     final due = open.where((t) => isDueToday(t) && !isOverdue(t, now)).length;
     final over = open.where((t) => isOverdue(t, now)).length;
     final denom = done + due + over;
@@ -425,6 +437,7 @@ class TodoStore extends ChangeNotifier {
 
   void setDone(Task t, bool done) {
     t.done = done;
+    t.wontDo = false;
     if (done) {
       t.completedAt = nowMs();
       if (t.startedAt != null) {
@@ -435,6 +448,21 @@ class TodoStore extends ChangeNotifier {
       t.completedAt = null;
     }
     t.updatedAt = nowMs();
+    _save();
+  }
+
+  /// Ferme une tâche sans la faire. Comme [setDone], arrête le chrono mais laisse
+  /// les sous-tâches telles quelles. La rouvrir passe par `setDone(t, false)`.
+  void setWontDo(Task t) {
+    final now = nowMs();
+    if (t.startedAt != null) {
+      t.timeSpent = elapsedMs(t);
+      t.startedAt = null;
+    }
+    t.done = true;
+    t.wontDo = true;
+    t.completedAt = now;
+    t.updatedAt = now;
     _save();
   }
 
@@ -542,6 +570,76 @@ class TodoStore extends ChangeNotifier {
     p.color = color;
     p.updatedAt = nowMs();
     _save();
+  }
+
+  /// Active (heure « HH:MM ») ou désactive ('') le report automatique. Le dernier
+  /// passage est remis à maintenant : la nouvelle heure ne s'applique qu'à sa
+  /// prochaine occurrence, changer le réglage ne déplace rien sur-le-champ.
+  void setProfileAutoDefer(Profile p, String at) {
+    final clock = at.trim().isEmpty ? '' : parseClock(at)?.text;
+    if (clock == null) return;
+    final now = nowMs();
+    p.autoDeferAt = clock;
+    p.updatedAt = now;
+    _setAutoDeferStamps({..._autoDeferStamps(), p.id: now});
+    _save();
+  }
+
+  Map<String, int> _autoDeferStamps() {
+    try {
+      final raw = _prefs.getString(_autoDeferKey);
+      if (raw == null) return {};
+      return (jsonDecode(raw) as Map<String, dynamic>).map(
+        (k, v) => MapEntry(k, (v as num).toInt()),
+      );
+    } catch (_) {
+      return {};
+    }
+  }
+
+  void _setAutoDeferStamps(Map<String, int> stamps) =>
+      _prefs.setString(_autoDeferKey, jsonEncode(stamps));
+
+  /// Report automatique, porté de runAutoDefer() du desktop : chaque profil dont
+  /// l'heure est passée depuis son dernier passage pousse ses tâches du jour
+  /// non terminées au jour de reprise. Renvoie le nombre de tâches déplacées et
+  /// le jour visé.
+  ({int count, DateTime? day}) runAutoDefer([DateTime? at]) {
+    final now = at ?? DateTime.now();
+    final stamps = _autoDeferStamps();
+    var stampsChanged = false;
+    var moved = 0;
+    DateTime? target;
+    for (final p in profiles) {
+      if (p.autoDeferAt.isEmpty) continue;
+      final clock = parseClock(p.autoDeferAt);
+      if (clock == null) continue;
+      final last = stamps[p.id];
+      stamps[p.id] = now.millisecondsSinceEpoch;
+      stampsChanged = true;
+      // Premier passage sur cet appareil : seules les heures à venir comptent.
+      if (last == null) continue;
+      final cutoff = lastCutoff(now, clock.hour, clock.minute);
+      if (last >= cutoff.millisecondsSinceEpoch) continue;
+      final moves = autoDeferMoves(tasks, p.id, cutoff);
+      if (moves.isEmpty) continue;
+      final ms = now.millisecondsSinceEpoch;
+      for (final t in tasks) {
+        final due = moves[t.id];
+        if (due == null) continue;
+        t.dueAt = due;
+        if (t.startedAt != null) {
+          t.timeSpent += (ms - t.startedAt!).clamp(0, 1 << 60);
+          t.startedAt = null;
+        }
+        t.updatedAt = ms;
+      }
+      moved += moves.length;
+      target = resumeDayFrom(cutoff);
+    }
+    if (stampsChanged) _setAutoDeferStamps(stamps);
+    if (moved > 0) _save();
+    return (count: moved, day: target);
   }
 
   /// Comme sur le desktop : les tâches du profil supprimé passent au profil suivant.

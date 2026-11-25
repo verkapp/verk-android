@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'dates.dart';
 import 'screens/history.dart';
 import 'screens/settings.dart';
 import 'screens/task_list.dart';
@@ -66,20 +69,23 @@ class Shell extends StatefulWidget {
 }
 
 class _ShellState extends State<Shell> with WidgetsBindingObserver {
+  static const _autoDeferTick = Duration(seconds: 30);
+
   int _index = 0;
+  Timer? _autoDeferTimer;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     // Récupération au démarrage, comme sur le desktop.
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => context.read<SyncService>().syncIfStale(),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _catchUp());
+    _autoDeferTimer = Timer.periodic(_autoDeferTick, (_) => _autoDefer());
   }
 
   @override
   void dispose() {
+    _autoDeferTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -87,9 +93,36 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final sync = context.read<SyncService>();
-    if (state == AppLifecycleState.resumed) sync.syncIfStale();
+    if (state == AppLifecycleState.resumed) _catchUp();
     // Évite de perdre un envoi différé si Android met l'app en veille juste après une modification.
     if (state == AppLifecycleState.paused) sync.flush();
+  }
+
+  /// Synchronise d'abord, puis rattrape le report automatique : reporter des
+  /// tâches pas encore à jour (terminées ailleurs, par exemple) les rouvrirait
+  /// à la fusion, puisque le report les rend plus récentes.
+  Future<void> _catchUp() async {
+    await context.read<SyncService>().syncIfStale();
+    if (mounted) _autoDefer();
+  }
+
+  void _autoDefer() {
+    // Pendant une synchro, on réessaie au prochain tick.
+    if (context.read<SyncService>().syncing) return;
+    final now = DateTime.now();
+    final r = context.read<TodoStore>().runAutoDefer(now);
+    if (r.count == 0 || !mounted) return;
+    final n = r.count;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            '$n tâche${n > 1 ? 's non terminées reportées' : ' non terminée reportée'} à ${deferDayLabel(r.day!, now)}.',
+          ),
+          duration: const Duration(seconds: 3),
+        ),
+      );
   }
 
   static const _pages = <Widget>[

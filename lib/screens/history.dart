@@ -16,9 +16,11 @@ class HistoryScreen extends StatelessWidget {
     final store = context.watch<TodoStore>();
     final a = context.accent;
     final groups = store.history;
-    final total = store.doneTasks.length;
+    final completed = store.completedTasks;
+    final total = completed.length;
+    final dropped = store.doneTasks.length - total;
     final weekAgo = nowMs() - 7 * 86400000;
-    final week = store.doneTasks.where((t) => t.completedAt! >= weekAgo).length;
+    final week = completed.where((t) => t.completedAt! >= weekAgo).length;
 
     return Scaffold(
       body: SafeArea(
@@ -32,7 +34,8 @@ class HistoryScreen extends StatelessWidget {
                 title: 'Historique',
                 subtitle:
                     '$total tâche${total > 1 ? 's terminées' : ' terminée'}'
-                    '${week > 0 && week < total ? ' · $week ces 7 derniers jours' : ''}',
+                    '${week > 0 && week < total ? ' · $week ces 7 derniers jours' : ''}'
+                    '${dropped > 0 ? ' · $dropped pas à faire' : ''}',
               ),
               if (groups.isEmpty)
                 const EmptyState(
@@ -85,15 +88,21 @@ class HistoryScreen extends StatelessWidget {
                                           width: 20,
                                           height: 20,
                                           decoration: BoxDecoration(
-                                            color: a.soft,
+                                            color: t.wontDo
+                                                ? Tokens.surfaceMuted
+                                                : a.soft,
                                             borderRadius: BorderRadius.circular(
                                               7,
                                             ),
                                           ),
                                           child: Icon(
-                                            Icons.check_rounded,
+                                            t.wontDo
+                                                ? Icons.close_rounded
+                                                : Icons.check_rounded,
                                             size: 13,
-                                            color: a.strong,
+                                            color: t.wontDo
+                                                ? Tokens.muted
+                                                : a.strong,
                                           ),
                                         ),
                                       ),
@@ -103,14 +112,38 @@ class HistoryScreen extends StatelessWidget {
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
                                           children: [
-                                            Text(
-                                              t.title,
+                                            Text.rich(
+                                              TextSpan(
+                                                text: t.title,
+                                                children: [
+                                                  if (t.wontDo)
+                                                    const WidgetSpan(
+                                                      alignment:
+                                                          PlaceholderAlignment
+                                                              .middle,
+                                                      child: Padding(
+                                                        padding:
+                                                            EdgeInsets.only(
+                                                              left: 8,
+                                                            ),
+                                                        child: Pill(
+                                                          'Pas à faire',
+                                                          bg: Tokens
+                                                              .surfaceMuted,
+                                                          fg: Tokens.muted,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
                                               maxLines: 2,
                                               overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 fontSize: 13.8,
                                                 fontWeight: FontWeight.w500,
-                                                color: Tokens.textSoft,
+                                                color: t.wontDo
+                                                    ? Tokens.muted
+                                                    : Tokens.textSoft,
                                               ),
                                             ),
                                             if (t.subtasks.isNotEmpty ||

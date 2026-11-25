@@ -115,33 +115,95 @@ DueMeta? dueMeta(Task t) {
   return DueMeta('${formatShortDate(due)}$time', DueTone.later);
 }
 
+/// Jour de reprise à partir de [from] : lundi quand le week-end approche
+/// (vendredi, samedi), le lendemain sinon.
+DateTime resumeDayFrom(DateTime from) {
+  final ahead = from.weekday == DateTime.friday
+      ? 3
+      : from.weekday == DateTime.saturday
+      ? 2
+      : 1;
+  return DateTime(from.year, from.month, from.day + ahead);
+}
+
 /// Jour de reprise : lundi quand le week-end approche, demain sinon.
 ({DateTime date, String label}) resumeDay() {
   final now = DateTime.now();
-  final ahead = now.weekday == DateTime.friday
-      ? 3
-      : now.weekday == DateTime.saturday
-      ? 2
-      : 1;
-  return (
-    date: DateTime(now.year, now.month, now.day + ahead),
-    label: ahead == 1 ? 'demain' : 'lundi',
-  );
+  final weekend =
+      now.weekday == DateTime.friday || now.weekday == DateTime.saturday;
+  return (date: resumeDayFrom(now), label: weekend ? 'lundi' : 'demain');
 }
 
-int resumeDueAt(Task t) {
-  final d = resumeDay().date;
-  if (t.dueAt != null && hasSpecificTime(t.dueAt!)) {
-    final o = dt(t.dueAt!);
+/// Garde l'heure précise d'une échéance, sinon termine la journée à 23:59.
+int resumeDueAtOn(int? dueAt, DateTime day) {
+  if (dueAt != null && hasSpecificTime(dueAt)) {
+    final o = dt(dueAt);
     return DateTime(
-      d.year,
-      d.month,
-      d.day,
+      day.year,
+      day.month,
+      day.day,
       o.hour,
       o.minute,
     ).millisecondsSinceEpoch;
   }
-  return DateTime(d.year, d.month, d.day, 23, 59).millisecondsSinceEpoch;
+  return DateTime(day.year, day.month, day.day, 23, 59).millisecondsSinceEpoch;
+}
+
+int resumeDueAt(Task t) => resumeDueAtOn(t.dueAt, resumeDay().date);
+
+/// Lit « H:MM » ou « HH:MM » ; renvoie null si l'heure est invalide.
+({int hour, int minute, String text})? parseClock(String value) {
+  final parts = value.trim().split(':');
+  if (parts.length != 2 || parts[1].length != 2) return null;
+  final h = int.tryParse(parts[0]), m = int.tryParse(parts[1]);
+  if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) {
+    return null;
+  }
+  return (hour: h, minute: m, text: '${two(h)}:${two(m)}');
+}
+
+/// Dernière occurrence de [hour]:[minute] au plus tard à [now].
+DateTime lastCutoff(DateTime now, int hour, int minute) {
+  final cutoff = DateTime(now.year, now.month, now.day, hour, minute);
+  return cutoff.isAfter(now)
+      ? DateTime(now.year, now.month, now.day - 1, hour, minute)
+      : cutoff;
+}
+
+/// Nouvelles échéances du report automatique, comme autoDeferMoves() sur le
+/// desktop : tâches ouvertes du profil en retard, ou prévues le jour du report
+/// sans heure précise ou à une heure qui ne dépasse pas celle du report. Une
+/// tâche planifiée plus tard dans la soirée, ou sans échéance, reste en place.
+Map<String, int> autoDeferMoves(
+  Iterable<Task> tasks,
+  String profileId,
+  DateTime cutoff,
+) {
+  final moves = <String, int>{};
+  final cutoffDay = startOfDay(cutoff);
+  final target = resumeDayFrom(cutoff);
+  for (final t in tasks) {
+    if (t.done || t.profileId != profileId || t.dueAt == null) continue;
+    final due = dt(t.dueAt!);
+    final dueDay = startOfDay(due);
+    final move =
+        dueDay.isBefore(cutoffDay) ||
+        (dueDay == cutoffDay &&
+            (!hasSpecificTime(t.dueAt!) || !due.isAfter(cutoff)));
+    if (move) moves[t.id] = resumeDueAtOn(t.dueAt, target);
+  }
+  return moves;
+}
+
+/// Nom du jour cible pour le toast : « aujourd’hui » (rattrapage du matin),
+/// « demain » ou le jour de la semaine.
+String deferDayLabel(DateTime day, DateTime now) {
+  // Arrondi : un jour de changement d'heure dure 23 ou 25 h.
+  final diff = (startOfDay(day).difference(startOfDay(now)).inHours / 24)
+      .round();
+  if (diff == 0) return 'aujourd’hui';
+  if (diff == 1) return 'demain';
+  return _weekdays[day.weekday - 1];
 }
 
 String createdAgo(int ms) {
