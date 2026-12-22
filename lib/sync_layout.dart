@@ -10,6 +10,7 @@ import 'snapshot.dart';
 ///     profiles/<id du profil>/profile.json
 ///     profiles/<id du profil>/tasks/<id>.json   la tâche, ses sous-tâches et ses images
 ///     tombstones.json                           suppressions, gardées six mois
+///     tags.json                                 étiquettes, communes aux profils
 ///     images/                                   pièces jointes (inchangé)
 ///     todo.json                                 barrière pour les versions 2.0 et antérieures
 ///
@@ -21,6 +22,7 @@ const _profilesDir = 'profiles';
 const _profileFile = 'profile.json';
 const _tasksDir = 'tasks';
 const _tombstonesFile = 'tombstones.json';
+const _tagsFile = 'tags.json';
 const legacySnapshotFile = 'todo.json';
 
 const migrationCommitMessage =
@@ -74,13 +76,18 @@ List<Map<String, dynamic>> _maps(Object? v) => ((v ?? []) as List)
     .map((e) => Map<String, dynamic>.from(e as Map))
     .toList();
 
-/// Lit profiles/ et tombstones.json. Un dossier absent vaut des données vides.
+/// Lit profiles/, tags.json et tombstones.json. Un dossier absent vaut des données vides.
 Snapshot readSnapshotTree(String dir) {
   final out = Snapshot();
   final tombs = File(_join([dir, _tombstonesFile]));
   if (tombs.existsSync()) {
     final j = jsonDecode(tombs.readAsStringSync()) as Map<String, dynamic>;
     out.tombstones.addAll(_maps(j['tombstones']));
+  }
+  final tags = File(_join([dir, _tagsFile]));
+  if (tags.existsSync()) {
+    final j = jsonDecode(tags.readAsStringSync()) as Map<String, dynamic>;
+    out.tags.addAll(_maps(j['tags']));
   }
   final root = Directory(_join([dir, _profilesDir]));
   if (!root.existsSync()) return _sorted(out);
@@ -140,6 +147,7 @@ Snapshot _sorted(Snapshot s) {
     }
     return _s(a['id'], b['id']);
   });
+  s.tags.sort(compareTags);
   s.tasks.sort((a, b) => _s(a['id'], b['id']));
   s.subtasks.sort((a, b) {
     if (a['taskId'] != b['taskId']) return _s(a['taskId'], b['taskId']);
@@ -173,6 +181,15 @@ Map<String, dynamic> _profile(Map p) => {
   if ((p['autoDeferAt'] ?? '') != '') 'autoDeferAt': p['autoDeferAt'],
 };
 
+Map<String, dynamic> _tag(Map t) => {
+  'id': t['id'],
+  'name': t['name'] ?? '',
+  'color': t['color'] ?? '',
+  'position': _i(t['position']),
+  'createdAt': _i(t['createdAt']),
+  'updatedAt': _i(t['updatedAt']),
+};
+
 Map<String, dynamic> _task(Map t) => {
   'id': t['id'],
   'profileId': t['profileId'] ?? '',
@@ -183,6 +200,9 @@ Map<String, dynamic> _task(Map t) => {
   'position': _i(t['position']),
   'createdAt': _i(t['createdAt']),
   'dueAt': (t['dueAt'] as num?)?.toInt(),
+  if (t['plannedAt'] != null) 'plannedAt': _i(t['plannedAt']),
+  if (_i(t['duration']) != 0) 'duration': _i(t['duration']),
+  if ((t['tags'] ?? '') != '') 'tags': t['tags'],
   'completedAt': (t['completedAt'] as num?)?.toInt(),
   'startedAt': (t['startedAt'] as num?)?.toInt(),
   'timeSpent': _i(t['timeSpent']),
@@ -234,6 +254,7 @@ void writeSnapshotTree(String dir, Snapshot snap) {
   final s = _sorted(
     Snapshot(
       profiles: [...snap.profiles],
+      tags: [...snap.tags],
       tasks: [...snap.tasks],
       subtasks: [...snap.subtasks],
       images: [...snap.images],
@@ -246,6 +267,13 @@ void writeSnapshotTree(String dir, Snapshot snap) {
 
   add([legacySnapshotFile], _fence);
   add([_tombstonesFile], {'tombstones': s.tombstones.map(_tombstone).toList()});
+  // Comme le desktop : tags.json n'existe que s'il y a au moins une étiquette.
+  if (s.tags.isNotEmpty) {
+    add([_tagsFile], {'tags': s.tags.map(_tag).toList()});
+  } else {
+    final stale = File(_join([dir, _tagsFile]));
+    if (stale.existsSync()) stale.deleteSync();
+  }
   for (final p in s.profiles) {
     add([_profilesDir, safeName(p['id'] as String), _profileFile], _profile(p));
   }

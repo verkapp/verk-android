@@ -1,0 +1,17 @@
+{
+  "id": "t2",
+  "profileId": "p1",
+  "title": "Créneau par défaut",
+  "description": "",
+  "done": false,
+  "position": 0,
+  "createdAt": 1,
+  "dueAt": null,
+  "plannedAt": 1764054000000,
+  "completedAt": null,
+  "startedAt": null,
+  "timeSpent": 0,
+  "updatedAt": 5,
+  "subtasks": [],
+  "images": []
+}

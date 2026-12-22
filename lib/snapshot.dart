@@ -8,14 +8,21 @@ const snapshotVersion = 2;
 const tombstoneRetentionMs = 180 * 24 * 3600 * 1000;
 
 class Snapshot {
-  List<Map<String, dynamic>> profiles, tasks, subtasks, images, tombstones;
+  List<Map<String, dynamic>> profiles,
+      tags,
+      tasks,
+      subtasks,
+      images,
+      tombstones;
   Snapshot({
     List<Map<String, dynamic>>? profiles,
+    List<Map<String, dynamic>>? tags,
     List<Map<String, dynamic>>? tasks,
     List<Map<String, dynamic>>? subtasks,
     List<Map<String, dynamic>>? images,
     List<Map<String, dynamic>>? tombstones,
   }) : profiles = profiles ?? [],
+       tags = tags ?? [],
        tasks = tasks ?? [],
        subtasks = subtasks ?? [],
        images = images ?? [],
@@ -36,6 +43,7 @@ class Snapshot {
     }
     return Snapshot(
       profiles: _list(j['profiles']),
+      tags: _list(j['tags']),
       tasks: _list(j['tasks']),
       subtasks: _list(j['subtasks']),
       images: _list(j['images']),
@@ -46,6 +54,8 @@ class Snapshot {
   Map<String, dynamic> body() => {
     'version': snapshotVersion,
     'profiles': profiles,
+    // Omis quand vide, comme le desktop.
+    if (tags.isNotEmpty) 'tags': tags,
     'tasks': tasks,
     'subtasks': subtasks,
     'images': images,
@@ -102,6 +112,17 @@ Map<String, Map<String, dynamic>> _mergeTombstones(
   return out;
 }
 
+/// Ordre canonique des étiquettes, comme sortTags() du desktop.
+int compareTags(Map a, Map b) {
+  if (_i(a['position']) != _i(b['position'])) {
+    return _i(a['position']).compareTo(_i(b['position']));
+  }
+  if (_i(a['createdAt']) != _i(b['createdAt'])) {
+    return _i(a['createdAt']).compareTo(_i(b['createdAt']));
+  }
+  return (a['id'] as String).compareTo(b['id'] as String);
+}
+
 Snapshot mergeSnapshots(Snapshot local, Snapshot remote, int now) {
   final out = Snapshot();
   final tombs = _mergeTombstones(local.tombstones, remote.tombstones, now);
@@ -133,6 +154,16 @@ Snapshot mergeSnapshots(Snapshot local, Snapshot remote, int now) {
     out.profiles.add(win);
     survivingProfiles.add(id);
   }
+  final lg = _byId(local.tags), rg = _byId(remote.tags);
+  final survivingTags = <String>{};
+  for (final id in _union(lg, rg)) {
+    final win = _pick(lg, rg, id);
+    final t = tomb('tag', id);
+    if (t != null && _i(win['updatedAt']) <= _i(t['deletedAt'])) continue;
+    out.tags.add(win);
+    survivingTags.add(id);
+  }
+  out.tags.sort(compareTags);
   String fallback = '';
   int fallbackPos = 0;
   for (final p in out.profiles) {
@@ -154,6 +185,16 @@ Snapshot mergeSnapshots(Snapshot local, Snapshot remote, int now) {
     }
     if (!survivingProfiles.contains(win['profileId'])) {
       win['profileId'] = fallback;
+    }
+    // Une étiquette supprimée ailleurs quitte les tâches qui la portaient.
+    final tags = win['tags'] as String? ?? '';
+    if (tags.isNotEmpty) {
+      final kept = tags.split(',').where(survivingTags.contains).join(',');
+      if (kept.isEmpty) {
+        win.remove('tags');
+      } else {
+        win['tags'] = kept;
+      }
     }
     out.tasks.add(win);
     surviving.add(id);

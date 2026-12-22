@@ -1,0 +1,19 @@
+{
+  "id": "t1",
+  "profileId": "p1",
+  "title": "Planifiée",
+  "description": "",
+  "done": false,
+  "position": 0,
+  "createdAt": 1,
+  "dueAt": 1764107940000,
+  "plannedAt": 1764054000000,
+  "duration": 90,
+  "tags": "g2,g1",
+  "completedAt": null,
+  "startedAt": null,
+  "timeSpent": 0,
+  "updatedAt": 5,
+  "subtasks": [],
+  "images": []
+}

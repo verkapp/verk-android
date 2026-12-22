@@ -48,6 +48,26 @@ Color parseHex(String hex) {
 String toHex(Color c) =>
     '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
 
+/// Étiquette partagée entre tous les profils (`tags.json` du dépôt).
+class Tag {
+  String id;
+  String name;
+  String color; // "#rrggbb"
+  int position;
+  int createdAt;
+  int updatedAt;
+  Tag({
+    required this.id,
+    required this.name,
+    required this.color,
+    required this.position,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  Color get colorValue => parseHex(color);
+}
+
 class Task {
   String id;
   String profileId;
@@ -60,6 +80,15 @@ class Task {
   int position;
   int createdAt;
   int? dueAt;
+
+  /// Début du créneau planifié sur le desktop (ms), null si non planifiée.
+  int? plannedAt;
+
+  /// Durée du créneau en minutes ; 0 = durée par défaut (60).
+  int duration;
+
+  /// Identifiants d'étiquettes, dans l'ordre choisi.
+  List<String> tags;
   int? completedAt;
   int? startedAt;
   int timeSpent;
@@ -76,16 +105,20 @@ class Task {
     this.position = 0,
     required this.createdAt,
     this.dueAt,
+    this.plannedAt,
+    this.duration = 0,
+    List<String>? tags,
     this.completedAt,
     this.startedAt,
     this.timeSpent = 0,
     required this.updatedAt,
     List<Subtask>? subtasks,
-  }) : subtasks = subtasks ?? [];
+  }) : subtasks = subtasks ?? [],
+       tags = tags ?? [];
 }
 
 class Tombstone {
-  final String kind; // profile | task | subtask | image
+  final String kind; // profile | tag | task | subtask | image
   final String id;
   final String taskId;
   final int deletedAt;

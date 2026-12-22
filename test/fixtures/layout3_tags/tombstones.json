@@ -1,0 +1,9 @@
+{
+  "tombstones": [
+    {
+      "kind": "tag",
+      "id": "g-gone",
+      "deletedAt": 50
+    }
+  ]
+}

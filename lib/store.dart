@@ -34,9 +34,23 @@ class TodoStore extends ChangeNotifier {
   static const _autoDeferKey = 'todo.autodefer.v1';
   static const _uuid = Uuid();
 
+  static const maxTagName = 32;
+  static const maxTaskTags = 12;
+  static const tagColors = [
+    '#7b6cf0',
+    '#4aa985',
+    '#559fe0',
+    '#ea8a62',
+    '#dd7ba2',
+    '#d3a640',
+    '#8a8f98',
+    '#e06a6a',
+  ];
+
   final SharedPreferences _prefs;
   List<Task> tasks = [];
   List<Profile> profiles = [];
+  List<Tag> tags = [];
   List<Tombstone> tombstones = [];
   List<Map<String, dynamic>> images =
       []; // images du desktop : conservées telles quelles
@@ -156,6 +170,17 @@ class TodoStore extends ChangeNotifier {
       }
     }
     final snap = Snapshot(
+      tags: [
+        for (final g in tags)
+          {
+            'id': g.id,
+            'name': g.name,
+            'color': g.color,
+            'position': g.position,
+            'createdAt': g.createdAt,
+            'updatedAt': g.updatedAt,
+          },
+      ],
       profiles: [
         for (final p in profiles)
           {
@@ -181,6 +206,9 @@ class TodoStore extends ChangeNotifier {
             'position': t.position,
             'createdAt': t.createdAt,
             'dueAt': t.dueAt,
+            if (t.plannedAt != null) 'plannedAt': t.plannedAt,
+            if (t.duration != 0) 'duration': t.duration,
+            if (t.tags.isNotEmpty) 'tags': t.tags.join(','),
             'completedAt': t.completedAt,
             'startedAt': t.startedAt,
             'timeSpent': t.timeSpent,
@@ -206,6 +234,7 @@ class TodoStore extends ChangeNotifier {
       final c = (a['createdAt'] as int).compareTo(b['createdAt'] as int);
       return c != 0 ? c : (a['id'] as String).compareTo(b['id'] as String);
     });
+    snap.tags.sort(compareTags);
     snap.tasks.sort((a, b) => (a['id'] as String).compareTo(b['id'] as String));
     snap.subtasks.sort((a, b) {
       if (a['taskId'] != b['taskId']) {
@@ -254,6 +283,12 @@ class TodoStore extends ChangeNotifier {
           position: i(t['position']),
           createdAt: i(t['createdAt']),
           dueAt: oi(t['dueAt']),
+          plannedAt: oi(t['plannedAt']),
+          duration: i(t['duration']),
+          tags: ((t['tags'] ?? '') as String)
+              .split(',')
+              .where((id) => id.isNotEmpty)
+              .toList(),
           completedAt: oi(t['completedAt']),
           startedAt: oi(t['startedAt']),
           timeSpent: i(t['timeSpent']),
@@ -270,6 +305,17 @@ class TodoStore extends ChangeNotifier {
                 updatedAt: i(sub['updatedAt']),
               ),
           ],
+        ),
+    ];
+    tags = [
+      for (final g in s.tags)
+        Tag(
+          id: g['id'],
+          name: g['name'] ?? '',
+          color: g['color'] ?? '#7b6cf0',
+          position: i(g['position']),
+          createdAt: i(g['createdAt']),
+          updatedAt: i(g['updatedAt']),
         ),
     ];
     tombstones = [
@@ -399,6 +445,7 @@ class TodoStore extends ChangeNotifier {
     String description = '',
     int? dueAt,
     String? profileId,
+    List<String> tags = const [],
   }) {
     final pid = profileId ?? activeProfileId ?? orderedProfiles.first.id;
     final now = nowMs();
@@ -410,6 +457,7 @@ class TodoStore extends ChangeNotifier {
       createdAt: now,
       updatedAt: now,
       dueAt: dueAt,
+      tags: _cleanTags(tags),
       position: _topPosition(pid),
     );
     tasks.add(t);
@@ -423,7 +471,9 @@ class TodoStore extends ChangeNotifier {
     required String description,
     int? dueAt,
     String? profileId,
+    List<String>? tags,
   }) {
+    if (tags != null) t.tags = _cleanTags(tags);
     t.title = title.trim();
     t.description = description.trim();
     t.dueAt = dueAt;
@@ -480,7 +530,17 @@ class TodoStore extends ChangeNotifier {
   /// Reprendre demain (ou lundi) : reporte l'échéance et met en pause.
   String defer(Task t) {
     final day = resumeDay();
-    t.dueAt = resumeDueAt(t);
+    final due = resumeDueAt(t);
+    // Le créneau suit l'échéance ; sans échéance, il passe au jour de reprise.
+    final planned = t.plannedAt;
+    if (planned != null) {
+      t.plannedAt =
+          planned +
+          (t.dueAt != null
+              ? due - t.dueAt!
+              : day.date.difference(startOfDay(dt(planned))).inMilliseconds);
+    }
+    t.dueAt = due;
     if (t.startedAt != null) {
       t.timeSpent = elapsedMs(t);
       t.startedAt = null;
@@ -507,6 +567,39 @@ class TodoStore extends ChangeNotifier {
       }
     }
     _save();
+  }
+
+  // ---------------------------------------------------------------- étiquettes
+
+  List<String> _cleanTags(List<String> ids) =>
+      ids.where((id) => id.isNotEmpty).toSet().take(maxTaskTags).toList();
+
+  /// Les étiquettes d'une tâche, dans son ordre ; les inconnues sont ignorées.
+  List<Tag> tagsOf(Task t) {
+    final byId = {for (final g in tags) g.id: g};
+    return [for (final id in t.tags) ?byId[id]];
+  }
+
+  /// Crée une étiquette, ou renvoie celle qui porte déjà ce nom (sans la casse).
+  Tag? createTag(String name) {
+    var clean = name.trim().split(RegExp(r'\s+')).join(' ');
+    if (clean.length > maxTagName) clean = clean.substring(0, maxTagName);
+    if (clean.isEmpty) return null;
+    for (final g in tags) {
+      if (g.name.toLowerCase() == clean.toLowerCase()) return g;
+    }
+    final now = nowMs();
+    final tag = Tag(
+      id: _uuid.v4(),
+      name: clean,
+      color: tagColors[tags.length % tagColors.length],
+      position: tags.fold(-1, (m, g) => g.position > m ? g.position : m) + 1,
+      createdAt: now,
+      updatedAt: now,
+    );
+    tags.add(tag);
+    _save();
+    return tag;
   }
 
   // ---------------------------------------------------------------- sous-tâches
@@ -627,6 +720,10 @@ class TodoStore extends ChangeNotifier {
       for (final t in tasks) {
         final due = moves[t.id];
         if (due == null) continue;
+        // Comme le desktop, le créneau se décale autant que l'échéance.
+        if (t.plannedAt != null && t.dueAt != null) {
+          t.plannedAt = t.plannedAt! + (due - t.dueAt!);
+        }
         t.dueAt = due;
         if (t.startedAt != null) {
           t.timeSpent += (ms - t.startedAt!).clamp(0, 1 << 60);

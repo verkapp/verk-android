@@ -1,0 +1,20 @@
+{
+  "tags": [
+    {
+      "id": "g1",
+      "name": "Verk",
+      "color": "#7b6cf0",
+      "position": 0,
+      "createdAt": 2,
+      "updatedAt": 2
+    },
+    {
+      "id": "g2",
+      "name": "Web \u0026 \u003cco\u003e",
+      "color": "#4aa985",
+      "position": 1,
+      "createdAt": 3,
+      "updatedAt": 3
+    }
+  ]
+}
