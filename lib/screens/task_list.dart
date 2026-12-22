@@ -65,19 +65,23 @@ class _TaskListScreenState extends State<TaskListScreen> {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<TodoStore>();
-    final a = context.accent;
+    final c = context.colors;
     final stats = store.stats;
     final done = store.completedTasks.length;
     final now = nowMs();
 
     final idle = store.idleTasks;
-    final groups = <(String, List<Task>)>[];
+    final groups = <(String, String, List<Task>)>[];
     List<Task> filtered = const [];
 
     if (widget.todayMode) {
       final overdue = idle.where((t) => isOverdue(t, now)).toList();
+      // Un créneau posé aujourd'hui range la tâche dans la journée, quelle que
+      // soit son échéance (comme sur le desktop).
       final today = idle
-          .where((t) => !isOverdue(t, now) && isDueToday(t))
+          .where(
+            (t) => !isOverdue(t, now) && (isDueToday(t) || isPlannedToday(t)),
+          )
           .toList();
       final upcoming = idle
           .where(
@@ -85,17 +89,20 @@ class _TaskListScreenState extends State<TaskListScreen> {
                 t.dueAt != null &&
                 !isOverdue(t, now) &&
                 !isDueToday(t) &&
+                !isPlannedToday(t) &&
                 t.dueAt! > now,
           )
           .toList();
-      final undated = idle.where((t) => t.dueAt == null).toList();
+      final undated = idle
+          .where((t) => t.dueAt == null && !isPlannedToday(t))
+          .toList();
       for (final g in [
-        ('En retard', overdue),
-        ("Aujourd'hui", today),
-        ('À venir', upcoming),
-        ('Sans date', undated),
+        ('overdue', 'En retard', overdue),
+        ('today', "Aujourd'hui", today),
+        ('upcoming', 'À venir', upcoming),
+        ('undated', 'Sans date', undated),
       ]) {
-        if (g.$2.isNotEmpty) groups.add(g);
+        if (g.$3.isNotEmpty) groups.add(g);
       }
     } else {
       filtered = switch (_filter) {
@@ -117,16 +124,31 @@ class _TaskListScreenState extends State<TaskListScreen> {
       TaskFilter.undated: open.where((t) => t.dueAt == null).length,
     };
 
+    final openLabel = stats.open == 0
+        ? 'rien d’ouvert'
+        : '${stats.open} ouverte${stats.open > 1 ? 's' : ''}';
+    final planned = open
+        .where(isPlannedToday)
+        .fold<int>(0, (sum, t) => sum + slotMinutes(t));
     final subtitle = widget.todayMode
-        ? (stats.open == 0
-              ? 'Rien d’ouvert, la journée est à toi.'
-              : '${stats.open} tâche${stats.open > 1 ? 's' : ''} ouverte${stats.open > 1 ? 's' : ''} dans ta liste.')
-        : '${stats.open} ouverte${stats.open > 1 ? 's' : ''} · $done terminée${done > 1 ? 's' : ''}';
+        ? [
+            formatLongDate(DateTime.now()),
+            openLabel,
+            if (planned > 0)
+              '${formatDuration(planned * 60000)} planifiée${planned >= 120 ? 's' : ''}',
+          ].join(' · ')
+        : '$openLabel · $done terminée${done > 1 ? 's' : ''}';
 
-    Widget card(Task t, {Widget? handle}) => TaskCard(
+    final images = <Object?, int>{};
+    for (final image in store.images) {
+      images.update(image['taskId'], (n) => n + 1, ifAbsent: () => 1);
+    }
+
+    Widget card(Task t) => TaskCard(
       task: t,
+      tags: store.tagsOf(t),
+      imageCount: images[t.id] ?? 0,
       timeTracking: store.settings.timeTracking,
-      dragHandle: handle,
       onOpen: () => openTaskEditor(context, task: t),
       onToggle: () => store.setDone(t, !t.done),
       onStart: () => store.toggleStarted(t),
@@ -139,11 +161,13 @@ class _TaskListScreenState extends State<TaskListScreen> {
 
     Widget reorderable(List<Task> list) => ReorderableListView.builder(
       shrinkWrap: true,
+      padding: EdgeInsets.zero,
       physics: const NeverScrollableScrollPhysics(),
       buildDefaultDragHandles: false,
       proxyDecorator: (child, _, _) => Material(
-        color: Colors.transparent,
-        child: Opacity(opacity: .92, child: child),
+        color: c.surfaceSoft,
+        borderRadius: BorderRadius.circular(Tokens.radiusXs),
+        child: child,
       ),
       itemCount: list.length,
       onReorderItem: (o, n) {
@@ -151,77 +175,61 @@ class _TaskListScreenState extends State<TaskListScreen> {
         copy.insert(n, copy.removeAt(o));
         store.reorder(copy);
       },
-      itemBuilder: (_, i) => Padding(
+      itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
         key: ValueKey(list[i].id),
-        padding: const EdgeInsets.only(bottom: 9),
-        child: ReorderableDelayedDragStartListener(
-          index: i,
-          child: card(list[i]),
-        ),
+        index: i,
+        child: card(list[i]),
       ),
     );
 
-    Widget plain(List<Task> list) => Column(
-      children: [
-        for (final t in list)
-          Padding(padding: const EdgeInsets.only(bottom: 9), child: card(t)),
-      ],
+    Widget plain(List<Task> list) =>
+        Column(children: [for (final t in list) card(t)]);
+
+    final collapsed = store.collapsedSections;
+    Widget group(
+      String key,
+      String label,
+      List<Task> list,
+      Widget Function(List<Task>) rows,
+    ) => Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Column(
+        children: [
+          GroupHead(
+            label,
+            list.length,
+            danger: key == 'overdue',
+            collapsed: collapsed.contains(key),
+            onToggle: () => store.toggleSection(key),
+          ),
+          if (!collapsed.contains(key)) ...[
+            const SizedBox(height: 2),
+            rows(list),
+          ],
+        ],
+      ),
     );
 
     final children = <Widget>[
-      PageHead(
-        eyebrow: [
-          widget.todayMode ? formatLongDate(DateTime.now()) : 'Ma liste',
-          if (store.activeProfile != null) store.activeProfile!.name,
-        ].join(' · '),
-        title: widget.todayMode ? "Aujourd'hui" : 'Toutes les tâches',
-        subtitle: subtitle,
-      ),
-      const _ProfileBar(),
       _QuickAdd(
         controller: _quick,
         hint: widget.todayMode
-            ? 'Ajouter une tâche pour aujourd’hui…'
-            : 'Ajouter une tâche…',
-        hintRight: widget.todayMode ? 'ce soir' : null,
+            ? 'Ajouter une tâche pour aujourd’hui'
+            : 'Ajouter une tâche',
         onSubmit: () => _add(store),
       ),
       if (!widget.todayMode)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 20),
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final f in const [
-                (TaskFilter.all, 'Toutes'),
-                (TaskFilter.overdue, 'En retard'),
-                (TaskFilter.today, "Aujourd'hui"),
-                (TaskFilter.undated, 'Sans date'),
-              ])
-                _Chip(
-                  label: f.$2,
-                  count: counts[f.$1]!,
-                  active: _filter == f.$1,
-                  onTap: () => setState(() => _filter = f.$1),
-                ),
-            ],
-          ),
+        _Segmented(
+          value: _filter,
+          counts: counts,
+          onChanged: (f) => setState(() => _filter = f),
         ),
       if (store.startedTasks.isNotEmpty)
-        _Group(
-          'En cours',
-          store.startedTasks.length,
-          plain(store.startedTasks),
-        ),
+        group('in-progress', 'En cours', store.startedTasks, plain),
       if (widget.todayMode) ...[
-        for (final g in groups) _Group(g.$1, g.$2.length, reorderable(g.$2)),
+        for (final g in groups) group(g.$1, g.$2, g.$3, reorderable),
         if (store.doneToday.isNotEmpty)
-          _Group(
-            'Terminées aujourd’hui',
-            store.doneToday.length,
-            plain(store.doneToday),
-          ),
+          group('done-today', 'Terminées aujourd’hui', store.doneToday, plain),
         if (groups.isEmpty && store.startedTasks.isEmpty)
           EmptyState(
             title: store.openTasks.isEmpty ? 'Tout est calme' : 'Rien ici',
@@ -245,174 +253,75 @@ class _TaskListScreenState extends State<TaskListScreen> {
         ),
     ];
 
-    return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _newTask,
-        backgroundColor: a.color,
-        foregroundColor: Colors.white,
-        elevation: 2,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text(
-          'Nouvelle tâche',
-          style: TextStyle(fontWeight: FontWeight.w600),
-        ),
+    return Panel(
+      header: PageHead(
+        title: widget.todayMode ? "Aujourd'hui" : 'Toutes les tâches',
+        subtitle: subtitle,
+        actions: const [ProfileMenu()],
       ),
-      body: SafeArea(
-        child: SyncRefresh(
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 24, 20, 96),
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            children: children,
-          ),
+      fab: AddFab(onPressed: _newTask),
+      body: SyncRefresh(
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(14, 8, 10, 88),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          children: children,
         ),
       ),
     );
   }
 }
 
-class _Group extends StatelessWidget {
-  final String label;
-  final int count;
-  final Widget child;
-  const _Group(this.label, this.count, this.child);
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 17),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [GroupHead(label, count), child],
-    ),
-  );
-}
-
-class _Chip extends StatelessWidget {
-  final String label;
-  final int count;
-  final bool active;
-  final VoidCallback onTap;
-  const _Chip({
-    required this.label,
-    required this.count,
-    required this.active,
-    required this.onTap,
+/// Filtres en contrôle segmenté.
+class _Segmented extends StatelessWidget {
+  final TaskFilter value;
+  final Map<TaskFilter, int> counts;
+  final ValueChanged<TaskFilter> onChanged;
+  const _Segmented({
+    required this.value,
+    required this.counts,
+    required this.onChanged,
   });
+
   @override
   Widget build(BuildContext context) {
-    final a = context.accent;
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          color: active ? a.soft : Colors.transparent,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: active ? a.color.withValues(alpha: .16) : Tokens.line,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                color: active ? a.strong : Tokens.muted,
-              ),
-            ),
-            const SizedBox(width: 7),
-            Text(
-              '$count',
-              style: TextStyle(
-                fontSize: 10.5,
-                color: (active ? a.strong : Tokens.muted).withValues(alpha: .7),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _QuickAdd extends StatelessWidget {
-  final TextEditingController controller;
-  final String hint;
-  final String? hintRight;
-  final VoidCallback onSubmit;
-  const _QuickAdd({
-    required this.controller,
-    required this.hint,
-    this.hintRight,
-    required this.onSubmit,
-  });
-  @override
-  Widget build(BuildContext context) {
-    final a = context.accent;
+    final c = context.colors;
     return Container(
-      height: 50,
-      margin: const EdgeInsets.only(bottom: 20),
-      padding: const EdgeInsets.fromLTRB(8, 0, 12, 0),
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: Tokens.surface,
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: Tokens.line),
-        boxShadow: Tokens.shadowSm,
+        color: c.surfaceMuted,
+        borderRadius: BorderRadius.circular(9),
       ),
       child: Row(
         children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: a.soft,
-              borderRadius: BorderRadius.circular(9),
-            ),
-            child: Icon(Icons.add_rounded, size: 19, color: a.strong),
-          ),
-          const SizedBox(width: 11),
-          Expanded(
-            child: TextField(
-              controller: controller,
-              maxLength: 240,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => onSubmit(),
-              style: const TextStyle(fontSize: 13.8),
-              decoration: InputDecoration(
-                counterText: '',
-                hintText: hint,
-                filled: false,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-                contentPadding: EdgeInsets.zero,
-                isDense: true,
-                hintStyle: const TextStyle(
-                  color: Tokens.muted2,
-                  fontSize: 13.8,
-                ),
-              ),
-            ),
-          ),
-          if (hintRight != null)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-              decoration: BoxDecoration(
-                color: Tokens.surfaceSoft,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: Tokens.line),
-              ),
-              child: Text(
-                hintRight!,
-                style: const TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                  color: Tokens.muted2,
+          for (final f in const [
+            (TaskFilter.all, 'Toutes'),
+            (TaskFilter.overdue, 'En retard'),
+            (TaskFilter.today, "Aujourd'hui"),
+            (TaskFilter.undated, 'Sans date'),
+          ])
+            Expanded(
+              child: GestureDetector(
+                onTap: () => onChanged(f.$1),
+                child: Container(
+                  height: 32,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: value == f.$1 ? c.surface : Colors.transparent,
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '${f.$2} ${counts[f.$1]}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: value == f.$1 ? c.text : c.muted,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -422,70 +331,50 @@ class _QuickAdd extends StatelessWidget {
   }
 }
 
-/// Sélecteur de profil : « Tous » + un chip par profil.
-class _ProfileBar extends StatelessWidget {
-  const _ProfileBar();
+/// Ajout rapide : une ligne de tâche vide, case en pointillés.
+class _QuickAdd extends StatelessWidget {
+  final TextEditingController controller;
+  final String hint;
+  final VoidCallback onSubmit;
+  const _QuickAdd({
+    required this.controller,
+    required this.hint,
+    required this.onSubmit,
+  });
+
   @override
   Widget build(BuildContext context) {
-    final store = context.watch<TodoStore>();
-    Widget chip(String label, bool active, VoidCallback onTap, {Color? dot}) =>
-        Padding(
-          padding: const EdgeInsets.only(right: 6),
-          child: GestureDetector(
-            onTap: onTap,
-            child: Container(
-              height: 34,
-              padding: const EdgeInsets.symmetric(horizontal: 13),
-              decoration: BoxDecoration(
-                color: active ? Tokens.text : Tokens.surface,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: active ? Tokens.text : Tokens.line),
-              ),
-              child: Row(
-                children: [
-                  if (dot != null) ...[
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: dot,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 7),
-                  ],
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: active ? Colors.white : Tokens.textSoft,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-    if (store.profiles.length < 2) return const SizedBox.shrink();
+    final c = context.colors;
     return Container(
-      height: 34,
-      margin: const EdgeInsets.only(bottom: 14),
-      child: ListView(
-        scrollDirection: Axis.horizontal,
+      height: 44,
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Row(
         children: [
-          chip(
-            'Tous',
-            store.activeProfileId == null,
-            () => store.setActiveProfile(null),
+          const SizedBox(width: 2),
+          CustomPaint(
+            size: const Size.square(18),
+            painter: BoxBorderPainter(c.muted2, dashed: true),
           ),
-          for (final p in store.orderedProfiles)
-            chip(
-              p.name,
-              store.activeProfileId == p.id,
-              () => store.setActiveProfile(p.id),
-              dot: p.colorValue,
+          const SizedBox(width: 12),
+          Expanded(
+            child: TextField(
+              controller: controller,
+              maxLength: 240,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => onSubmit(),
+              style: const TextStyle(fontSize: 14),
+              decoration: InputDecoration(
+                counterText: '',
+                hintText: hint,
+                filled: false,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                contentPadding: EdgeInsets.zero,
+                isDense: true,
+              ),
             ),
+          ),
         ],
       ),
     );

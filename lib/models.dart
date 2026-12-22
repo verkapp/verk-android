@@ -126,22 +126,37 @@ class Tombstone {
 }
 
 class Settings {
+  /// Accent pastel, ou « theme » pour celui du thème de couleurs.
   String accent;
   bool timeTracking;
   bool showMomentum;
+
+  /// « system », « light » ou « dark ».
+  String themeMode;
+  String lightTheme;
+  String darkTheme;
   Settings({
     this.accent = 'lavande',
+    this.themeMode = 'system',
+    this.lightTheme = 'verk-light',
+    this.darkTheme = 'verk-dark',
     this.timeTracking = false,
     this.showMomentum = true,
   });
 
   Map<String, dynamic> toJson() => {
     'accent': accent,
+    'themeMode': themeMode,
+    'lightTheme': lightTheme,
+    'darkTheme': darkTheme,
     'timeTracking': timeTracking,
     'showMomentum': showMomentum,
   };
   factory Settings.fromJson(Map<String, dynamic> j) => Settings(
     accent: j['accent'] ?? 'lavande',
+    themeMode: j['themeMode'] ?? 'system',
+    lightTheme: j['lightTheme'] ?? 'verk-light',
+    darkTheme: j['darkTheme'] ?? 'verk-dark',
     timeTracking: j['timeTracking'] ?? false,
     showMomentum: j['showMomentum'] ?? true,
   );

@@ -17,14 +17,6 @@ import 'theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.dark,
-      systemNavigationBarColor: Tokens.sidebar,
-      systemNavigationBarIconBrightness: Brightness.dark,
-    ),
-  );
   final store = TodoStore(prefs);
   final sync = SyncService(store);
   runApp(
@@ -43,13 +35,39 @@ class TodoApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = accentById(
-      context.select<TodoStore, String>((s) => s.settings.accent),
-    );
+    final (accent, mode, light, dark) = context
+        .select<TodoStore, (String, String, String, String)>(
+          (s) => (
+            s.settings.accent,
+            s.settings.themeMode,
+            s.settings.lightTheme,
+            s.settings.darkTheme,
+          ),
+        );
     return MaterialApp(
       title: 'Verk',
       debugShowCheckedModeBanner: false,
-      theme: buildTheme(accent),
+      theme: buildTheme(themeOrDefault(light, dark: false), accent),
+      darkTheme: buildTheme(themeOrDefault(dark, dark: true), accent),
+      themeMode: switch (mode) {
+        'light' => ThemeMode.light,
+        'dark' => ThemeMode.dark,
+        _ => ThemeMode.system,
+      },
+      // Barres système assorties au fond du thème affiché.
+      builder: (context, child) {
+        final c = context.colors;
+        final icons = c.theme.dark ? Brightness.light : Brightness.dark;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: icons,
+            systemNavigationBarColor: c.chrome,
+            systemNavigationBarIconBrightness: icons,
+          ),
+          child: child!,
+        );
+      },
       locale: const Locale('fr', 'FR'),
       supportedLocales: const [Locale('fr', 'FR')],
       localizationsDelegates: const [
@@ -136,36 +154,31 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     return Scaffold(
       body: IndexedStack(index: _index, children: _pages),
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: Tokens.line)),
-        ),
-        child: NavigationBar(
-          selectedIndex: _index,
-          onDestinationSelected: (i) => setState(() => _index = i),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.wb_sunny_outlined),
-              selectedIcon: Icon(Icons.wb_sunny_rounded),
-              label: "Aujourd'hui",
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.assignment_outlined),
-              selectedIcon: Icon(Icons.assignment_rounded),
-              label: 'Tâches',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.history_rounded),
-              selectedIcon: Icon(Icons.history_rounded),
-              label: 'Historique',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.tune_rounded),
-              selectedIcon: Icon(Icons.tune_rounded),
-              label: 'Réglages',
-            ),
-          ],
-        ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _index,
+        onDestinationSelected: (i) => setState(() => _index = i),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.wb_sunny_outlined),
+            selectedIcon: Icon(Icons.wb_sunny_rounded),
+            label: "Aujourd'hui",
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.assignment_outlined),
+            selectedIcon: Icon(Icons.assignment_rounded),
+            label: 'Tâches',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.check_circle_outline_rounded),
+            selectedIcon: Icon(Icons.check_circle_rounded),
+            label: 'Terminées',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.tune_rounded),
+            selectedIcon: Icon(Icons.tune_rounded),
+            label: 'Réglages',
+          ),
+        ],
       ),
     );
   }

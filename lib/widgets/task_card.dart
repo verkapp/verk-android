@@ -4,270 +4,265 @@ import '../dates.dart';
 import '../models.dart';
 import '../theme.dart';
 import 'common.dart';
+import 'tags.dart';
 
+/// Ligne de tâche plate, comme task-card sur le desktop.
 class TaskCard extends StatelessWidget {
   final Task task;
+  final List<Tag> tags;
   final bool timeTracking;
-  final VoidCallback onOpen, onToggle, onStart, onDefer, onDrop;
-  final Widget? dragHandle;
+  final int imageCount;
+  final VoidCallback onOpen, onToggle;
+
+  /// Actions d'une tâche ouverte.
+  final VoidCallback? onStart, onDefer, onDrop;
+
+  /// Texte à droite de la ligne (heure de fin dans « Terminées »).
+  final String? trailing;
 
   const TaskCard({
     super.key,
     required this.task,
-    required this.timeTracking,
     required this.onOpen,
     required this.onToggle,
-    required this.onStart,
-    required this.onDefer,
-    required this.onDrop,
-    this.dragHandle,
+    this.tags = const [],
+    this.timeTracking = false,
+    this.imageCount = 0,
+    this.onStart,
+    this.onDefer,
+    this.onDrop,
+    this.trailing,
   });
 
   @override
   Widget build(BuildContext context) {
     final a = context.accent;
+    final c = context.colors;
     final due = task.done ? null : dueMeta(task);
     final started = task.startedAt != null && !task.done;
+    final slot = formatSlot(task);
     final doneSubs = task.subtasks.where((s) => s.done).length;
     final tracked = timeTracking ? elapsedMs(task) : 0;
 
     final meta = <Widget>[
-      _meta(Icons.schedule_rounded, 'Créée ${createdAgo(task.createdAt)}'),
+      for (final tag in tags) TagPill(tag),
+      if (slot != null) _meta(context, slot, color: c.textSoft),
+      if (task.wontDo) _meta(context, 'Pas à faire'),
+      if (due != null)
+        _meta(
+          context,
+          due.label,
+          icon: Icons.flag_outlined,
+          color: switch (due.tone) {
+            DueTone.danger => c.danger,
+            DueTone.today => a.strong,
+            _ => null,
+          },
+          bold: due.tone == DueTone.danger,
+        ),
       if (timeTracking && (tracked > 0 || started))
         _meta(
-          Icons.play_arrow_rounded,
+          context,
           formatDuration(tracked),
+          icon: Icons.play_arrow_rounded,
           color: started ? a.strong : null,
         ),
-      if (task.subtasks.isNotEmpty) ...[
-        _meta(Icons.checklist_rounded, '$doneSubs/${task.subtasks.length}'),
-        _progress(a, subtaskProgress(task) / 100),
-      ],
+      if (task.subtasks.isNotEmpty)
+        _meta(
+          context,
+          '$doneSubs/${task.subtasks.length}',
+          icon: Icons.checklist_rounded,
+        ),
+      if (imageCount > 0)
+        _meta(context, '$imageCount', icon: Icons.attach_file_rounded),
     ];
 
-    return Material(
-      color: task.done ? Tokens.surfaceSoft : Tokens.surface,
-      borderRadius: BorderRadius.circular(Tokens.radius),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(Tokens.radius),
-        onTap: onOpen,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(14, 14, 6, 13),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(Tokens.radius),
-            border: Border.all(color: started ? a.ring : Tokens.line),
-            boxShadow: task.done ? null : Tokens.shadowSm,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (dragHandle != null) ...[
-                dragHandle!,
-                const SizedBox(width: 6),
-              ],
-              Padding(
-                padding: const EdgeInsets.only(top: 1),
-                child: _Checkbox(
-                  checked: task.done,
-                  wontDo: task.wontDo,
-                  onTap: onToggle,
+    return InkWell(
+      borderRadius: BorderRadius.circular(Tokens.radiusXs),
+      onTap: onOpen,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 1),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              button: true,
+              label: task.done ? 'Rouvrir la tâche' : 'Terminer la tâche',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onToggle,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(2, 11, 12, 11),
+                  child: TaskCheckbox(
+                    checked: task.done,
+                    wontDo: task.wontDo,
+                    overdue: due?.tone == DueTone.danger,
+                    dueToday: due?.tone == DueTone.today,
+                    started: started,
+                  ),
                 ),
               ),
-              const SizedBox(width: 13),
-              Expanded(
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 9),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          task.title,
-                          style: TextStyle(
-                            fontSize: 14.8,
-                            height: 1.4,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: -0.2,
-                            color: task.done ? Tokens.muted : Tokens.text,
-                            decoration: task.done
-                                ? TextDecoration.lineThrough
-                                : null,
-                            decorationColor: const Color(0xFFCBC6BF),
-                            decorationThickness: 1,
-                          ),
-                        ),
-                        if (task.wontDo)
-                          const Pill(
-                            'Pas à faire',
-                            bg: Tokens.surfaceMuted,
-                            fg: Tokens.muted,
-                          ),
-                        if (due != null) _duePill(a, due),
-                      ],
+                    Text.rich(
+                      TextSpan(
+                        text: task.title,
+                        children: [
+                          if (started)
+                            _inline(
+                              Container(
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  color: a.color,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ),
+                          if (task.description.isNotEmpty)
+                            _inline(
+                              Icon(
+                                Icons.notes_rounded,
+                                size: 14,
+                                color: c.muted2,
+                                semanticLabel: 'A une description',
+                              ),
+                            ),
+                        ],
+                      ),
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        height: 1.45,
+                        color: task.done ? c.muted : c.text,
+                        decoration: task.done
+                            ? TextDecoration.lineThrough
+                            : null,
+                        decorationColor: c.strike,
+                      ),
                     ),
-                    if (task.description.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        task.description,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12.8,
-                          height: 1.45,
-                          color: Tokens.muted,
+                    if (meta.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Wrap(
+                          spacing: 12,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: meta,
                         ),
                       ),
-                    ],
-                    SizedBox(height: task.done ? 5 : 9),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: meta,
-                    ),
                   ],
                 ),
               ),
-              if (!task.done) ...[
-                _IconAction(
-                  icon: Icons.block_rounded,
-                  tooltip: 'Ne pas faire',
-                  onTap: onDrop,
+            ),
+            if (trailing != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 8, top: 11),
+                child: Text(
+                  trailing!,
+                  style: TextStyle(fontSize: 11.5, color: c.muted2),
                 ),
-                _IconAction(
-                  icon: Icons.wb_twilight_rounded,
-                  tooltip: 'Reprendre ${resumeDay().label}',
-                  onTap: onDefer,
+              ),
+            if (!task.done && onStart != null)
+              IconButton(
+                onPressed: onStart,
+                tooltip: started ? 'Mettre en pause' : 'Commencer',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  started ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                  size: 18,
+                  color: started ? a.strong : c.muted2,
                 ),
-                _IconAction(
-                  icon: started
-                      ? Icons.pause_rounded
-                      : Icons.play_arrow_rounded,
-                  tooltip: started ? 'Mettre en pause' : 'Commencer',
-                  color: started ? a.color : null,
-                  onTap: onStart,
+              ),
+            if (!task.done && (onDefer != null || onDrop != null))
+              SizedBox(
+                width: 32,
+                height: 40,
+                child: PopupMenuButton<VoidCallback>(
+                  tooltip: 'Actions',
+                  padding: EdgeInsets.zero,
+                  icon: Icon(
+                    Icons.more_vert_rounded,
+                    size: 17,
+                    color: c.muted2,
+                  ),
+                  onSelected: (action) => action(),
+                  itemBuilder: (_) => [
+                    if (onDefer != null)
+                      _action(
+                        context,
+                        onDefer!,
+                        Icons.wb_twilight_rounded,
+                        'Reprendre ${resumeDay().label}',
+                      ),
+                    if (onDrop != null)
+                      _action(
+                        context,
+                        onDrop!,
+                        Icons.block_rounded,
+                        'Ne pas faire',
+                      ),
+                  ],
                 ),
-              ],
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _duePill(Accent a, DueMeta due) {
-    final (bg, fg) = switch (due.tone) {
-      DueTone.danger => (Tokens.dangerSoft, Tokens.danger),
-      DueTone.today => (a.soft, a.strong),
-      DueTone.soon => (Tokens.surfaceMuted, Tokens.textSoft),
-      DueTone.later => (Tokens.surfaceSoft, Tokens.muted),
-    };
-    return Pill(due.label, bg: bg, fg: fg);
-  }
-
-  Widget _meta(IconData icon, String text, {Color? color}) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(icon, size: 13, color: color ?? Tokens.muted2),
-      const SizedBox(width: 5),
-      Text(
-        text,
-        style: TextStyle(fontSize: 11.5, color: color ?? Tokens.muted2),
-      ),
-    ],
+  static WidgetSpan _inline(Widget child) => WidgetSpan(
+    alignment: PlaceholderAlignment.middle,
+    child: Padding(padding: const EdgeInsets.only(left: 7), child: child),
   );
 
-  Widget _progress(Accent a, double v) => ClipRRect(
-    borderRadius: BorderRadius.circular(999),
-    child: SizedBox(
-      width: 44,
-      height: 3,
-      child: Stack(
-        children: [
-          const ColoredBox(
-            color: Tokens.surfaceMuted,
-            child: SizedBox.expand(),
-          ),
-          FractionallySizedBox(
-            widthFactor: v.clamp(0, 1),
-            child: ColoredBox(
-              color: a.color.withValues(alpha: .65),
-              child: const SizedBox.expand(),
-            ),
-          ),
-        ],
-      ),
+  static PopupMenuItem<VoidCallback> _action(
+    BuildContext context,
+    VoidCallback value,
+    IconData icon,
+    String label,
+  ) => PopupMenuItem(
+    value: value,
+    height: 40,
+    child: Row(
+      children: [
+        Icon(icon, size: 17, color: context.colors.muted),
+        const SizedBox(width: 10),
+        Text(label),
+      ],
     ),
   );
-}
 
-class _Checkbox extends StatelessWidget {
-  final bool checked, wontDo;
-  final VoidCallback onTap;
-  const _Checkbox({
-    required this.checked,
-    required this.onTap,
-    this.wontDo = false,
-  });
-  @override
-  Widget build(BuildContext context) {
-    final a = context.accent;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(4),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          width: 21,
-          height: 21,
-          decoration: BoxDecoration(
-            color: wontDo
-                ? Tokens.surfaceMuted
-                : checked
-                ? a.color
-                : Tokens.surface,
-            borderRadius: BorderRadius.circular(7),
-            border: Border.all(
-              color: wontDo
-                  ? Tokens.lineStrong
-                  : checked
-                  ? a.color
-                  : Tokens.checkBorder,
-              width: 1.5,
+  Widget _meta(
+    BuildContext context,
+    String text, {
+    IconData? icon,
+    Color? color,
+    bool bold = false,
+  }) {
+    final fg = color ?? context.colors.muted;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 13, color: fg),
+          const SizedBox(width: 4),
+        ],
+        Flexible(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: 12.5,
+              color: fg,
+              fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
             ),
           ),
-          child: wontDo
-              ? const Icon(Icons.close_rounded, size: 14, color: Tokens.muted)
-              : checked
-              ? const Icon(Icons.check_rounded, size: 14, color: Colors.white)
-              : null,
         ),
-      ),
+      ],
     );
   }
-}
-
-class _IconAction extends StatelessWidget {
-  final IconData icon;
-  final String tooltip;
-  final Color? color;
-  final VoidCallback onTap;
-  const _IconAction({
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-    this.color,
-  });
-  @override
-  Widget build(BuildContext context) => IconButton(
-    onPressed: onTap,
-    tooltip: tooltip,
-    icon: Icon(icon, size: 19, color: color ?? Tokens.muted2),
-    constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
-    padding: EdgeInsets.zero,
-    visualDensity: VisualDensity.compact,
-  );
 }

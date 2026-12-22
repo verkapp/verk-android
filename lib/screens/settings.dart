@@ -16,87 +16,95 @@ class SettingsScreen extends StatelessWidget {
     final store = context.watch<TodoStore>();
     final s = store.settings;
     final a = context.accent;
+    final c = context.colors;
 
-    void update({String? accent, bool? timeTracking, bool? showMomentum}) =>
-        store.saveSettings(
-          Settings(
-            accent: accent ?? s.accent,
-            timeTracking: timeTracking ?? s.timeTracking,
-            showMomentum: showMomentum ?? s.showMomentum,
-          ),
-        );
+    void update({
+      String? accent,
+      String? themeMode,
+      String? lightTheme,
+      String? darkTheme,
+      bool? timeTracking,
+    }) => store.saveSettings(
+      Settings(
+        accent: accent ?? s.accent,
+        themeMode: themeMode ?? s.themeMode,
+        lightTheme: lightTheme ?? s.lightTheme,
+        darkTheme: darkTheme ?? s.darkTheme,
+        timeTracking: timeTracking ?? s.timeTracking,
+        showMomentum: s.showMomentum,
+      ),
+    );
 
-    return Scaffold(
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+    // Thème affiché à l'instant, pour l'aperçu de l'accent « Du thème ».
+    final current = c.theme;
+
+    return Panel(
+      header: const PageHead(
+        title: 'Réglages',
+        subtitle: 'Tout reste sur ton téléphone.',
+      ),
+      // Pas de ListView paresseuse : les champs de synchro gardent leur état.
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(14, 16, 14, 32),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const PageHead(
-              eyebrow: 'Préférences',
-              title: 'Réglages',
-              subtitle: 'Tout reste sur ton téléphone.',
-            ),
-            _Section('Apparence', [
-              const Text(
-                'Couleur d’accent',
-                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+            _Section('Thème', [
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  style: SegmentedButton.styleFrom(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    side: BorderSide(color: c.line),
+                    selectedBackgroundColor: c.surfaceMuted,
+                    selectedForegroundColor: c.text,
+                    foregroundColor: c.muted,
+                  ),
+                  segments: const [
+                    ButtonSegment(value: 'system', label: Text('Système')),
+                    ButtonSegment(value: 'light', label: Text('Clair')),
+                    ButtonSegment(value: 'dark', label: Text('Sombre')),
+                  ],
+                  selected: {s.themeMode},
+                  onSelectionChanged: (v) => update(themeMode: v.first),
+                ),
               ),
-              const SizedBox(height: 4),
-              const Text(
-                'Boutons, cases, badges et halos.',
-                style: TextStyle(fontSize: 12.5, color: Tokens.muted),
+            ]),
+            _Section('Thème clair', [
+              _ThemeGrid(
+                dark: false,
+                selected: themeOrDefault(s.lightTheme, dark: false).id,
+                onSelected: (id) => update(lightTheme: id),
+              ),
+            ]),
+            _Section('Thème sombre', [
+              _ThemeGrid(
+                dark: true,
+                selected: themeOrDefault(s.darkTheme, dark: true).id,
+                onSelected: (id) => update(darkTheme: id),
+              ),
+            ]),
+            _Section('Accent', [
+              Text(
+                'Une couleur pour les boutons, les repères et les petits détails.',
+                style: TextStyle(fontSize: 12.5, color: c.muted),
               ),
               const SizedBox(height: 14),
               Wrap(
-                spacing: 10,
+                spacing: 6,
                 runSpacing: 10,
                 children: [
-                  for (final ac in accents)
-                    GestureDetector(
+                  for (final ac in [
+                    themeAccent(current),
+                    for (final ac in accents) resolveAccent(ac.id, current),
+                  ])
+                    _Swatch(
+                      accent: ac,
+                      selected: s.accent == ac.id,
                       onTap: () => update(accent: ac.id),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 160),
-                        width: 96,
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        decoration: BoxDecoration(
-                          color: ac.soft,
-                          borderRadius: BorderRadius.circular(Tokens.radiusSm),
-                          border: Border.all(
-                            color: s.accent == ac.id
-                                ? ac.color
-                                : Colors.transparent,
-                            width: 2,
-                          ),
-                        ),
-                        child: Column(
-                          children: [
-                            Container(
-                              width: 22,
-                              height: 22,
-                              decoration: BoxDecoration(
-                                color: ac.color,
-                                shape: BoxShape.circle,
-                              ),
-                              child: s.accent == ac.id
-                                  ? const Icon(
-                                      Icons.check_rounded,
-                                      size: 14,
-                                      color: Colors.white,
-                                    )
-                                  : null,
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              ac.label,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: ac.strong,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
                     ),
                 ],
               ),
@@ -125,11 +133,11 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 'Le report automatique déplace à demain (ou lundi) les tâches en retard '
                 'ou prévues ce jour-là ; une tâche planifiée après l’heure choisie reste en place. '
                 'Si l’app était fermée, le report se fait à son ouverture.',
-                style: TextStyle(fontSize: 12, color: Tokens.muted2),
+                style: TextStyle(fontSize: 12, color: c.muted2),
               ),
             ]),
             const _SyncSection(),
@@ -158,6 +166,178 @@ class SettingsScreen extends StatelessWidget {
   }
 }
 
+/// Aperçus miniatures des thèmes : fond, panneau, lignes et bouton.
+class _ThemeGrid extends StatelessWidget {
+  final bool dark;
+  final String selected;
+  final ValueChanged<String> onSelected;
+  const _ThemeGrid({
+    required this.dark,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final columns = (box.maxWidth / 100).floor().clamp(2, 5);
+      final width = (box.maxWidth - 8 * (columns - 1)) / columns;
+      return Wrap(
+        spacing: 8,
+        runSpacing: 10,
+        children: [
+          for (final t in verkThemes.where((t) => t.dark == dark))
+            SizedBox(width: width, child: _card(context, t)),
+        ],
+      );
+    },
+  );
+
+  Widget _card(BuildContext context, VerkTheme t) {
+    final on = t.id == selected;
+    Widget line(Color box, Color bar, double width) => Padding(
+      padding: const EdgeInsets.only(bottom: 5),
+      child: Row(
+        children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(
+              border: Border.all(color: box),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Container(width: width, height: 3, color: bar),
+        ],
+      ),
+    );
+    return Semantics(
+      button: true,
+      selected: on,
+      label: t.label,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => onSelected(t.id),
+        child: Column(
+          children: [
+            Container(
+              height: 58,
+              padding: const EdgeInsets.fromLTRB(12, 6, 4, 4),
+              decoration: BoxDecoration(
+                color: t.chrome,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: on ? context.accent.color : context.colors.line,
+                  width: on ? 2 : 1,
+                ),
+              ),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(6, 7, 4, 0),
+                decoration: BoxDecoration(
+                  color: t.bg,
+                  borderRadius: BorderRadius.circular(5),
+                ),
+                child: Stack(
+                  children: [
+                    Column(
+                      children: [
+                        line(t.accent, t.text, 30),
+                        line(t.muted, t.textSoft, 20),
+                        line(t.danger, t.muted, 26),
+                      ],
+                    ),
+                    Positioned(
+                      right: 0,
+                      bottom: 4,
+                      child: Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: t.accent,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              t.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: on ? FontWeight.w600 : FontWeight.w400,
+                color: on ? context.colors.text : context.colors.muted,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Swatch extends StatelessWidget {
+  final Accent accent;
+  final bool selected;
+  final VoidCallback onTap;
+  const _Swatch({
+    required this.accent,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    borderRadius: BorderRadius.circular(10),
+    onTap: onTap,
+    child: SizedBox(
+      width: 62,
+      child: Column(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: accent.soft,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: selected ? accent.color : Colors.transparent,
+                width: 2,
+              ),
+            ),
+            child: Container(
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(
+                color: accent.fill,
+                shape: BoxShape.circle,
+              ),
+              child: selected
+                  ? Icon(Icons.check_rounded, size: 13, color: accent.onAccent)
+                  : null,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            accent.label,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 11,
+              color: selected ? context.colors.text : context.colors.muted,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 Future<void> _promptName(
   BuildContext context,
   String title,
@@ -168,10 +348,6 @@ Future<void> _promptName(
   final ok = await showDialog<bool>(
     context: context,
     builder: (d) => AlertDialog(
-      backgroundColor: Tokens.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Tokens.radius),
-      ),
       title: Text(
         title,
         style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
@@ -256,7 +432,7 @@ class _Toggle extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               sub,
-              style: const TextStyle(fontSize: 12.5, color: Tokens.muted),
+              style: TextStyle(fontSize: 12.5, color: context.colors.muted),
             ),
           ],
         ),
@@ -291,10 +467,6 @@ class _ProfileRow extends StatelessWidget {
       children: [
         PopupMenuButton<int>(
           tooltip: 'Couleur',
-          color: Tokens.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
           onSelected: (i) => store.updateProfile(
             profile,
             profile.name,
@@ -337,7 +509,11 @@ class _ProfileRow extends StatelessWidget {
           ),
         ),
         IconButton(
-          icon: const Icon(Icons.edit_outlined, size: 18, color: Tokens.muted),
+          icon: Icon(
+            Icons.edit_outlined,
+            size: 18,
+            color: context.colors.muted,
+          ),
           onPressed: () => _promptName(
             context,
             'Renommer le profil',
@@ -347,16 +523,15 @@ class _ProfileRow extends StatelessWidget {
         ),
         if (canDelete)
           IconButton(
-            icon: const Icon(
+            icon: Icon(
               Icons.delete_outline_rounded,
               size: 18,
-              color: Tokens.danger,
+              color: context.colors.danger,
             ),
             onPressed: () async {
               final ok = await showDialog<bool>(
                 context: context,
                 builder: (d) => AlertDialog(
-                  backgroundColor: Tokens.surface,
                   title: Text(
                     'Supprimer « ${profile.name} » ?',
                     style: const TextStyle(
@@ -364,9 +539,9 @@ class _ProfileRow extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  content: const Text(
+                  content: Text(
                     'Ses tâches seront déplacées vers le profil suivant.',
-                    style: TextStyle(color: Tokens.muted),
+                    style: TextStyle(color: context.colors.muted),
                   ),
                   actions: [
                     TextButton(
@@ -375,9 +550,9 @@ class _ProfileRow extends StatelessWidget {
                     ),
                     TextButton(
                       onPressed: () => Navigator.pop(d, true),
-                      child: const Text(
+                      child: Text(
                         'Supprimer',
-                        style: TextStyle(color: Tokens.danger),
+                        style: TextStyle(color: context.colors.danger),
                       ),
                     ),
                   ],
@@ -425,10 +600,10 @@ class _AutoDefer extends StatelessWidget {
       padding: const EdgeInsets.only(left: 34),
       child: Row(
         children: [
-          const Expanded(
+          Expanded(
             child: Text(
               'Reporter les tâches du jour non terminées',
-              style: TextStyle(fontSize: 12.5, color: Tokens.muted),
+              style: TextStyle(fontSize: 12.5, color: context.colors.muted),
             ),
           ),
           if (on)
@@ -543,9 +718,13 @@ class _SyncSectionState extends State<_SyncSection> {
 
     return _Section('Synchronisation git', [
       if (!c.configured) ...[
-        const Text(
+        Text(
           'Retrouve tes tâches sur tes autres appareils via un dépôt git privé (celui de l’app desktop, par exemple).',
-          style: TextStyle(fontSize: 12.5, height: 1.45, color: Tokens.muted),
+          style: TextStyle(
+            fontSize: 12.5,
+            height: 1.45,
+            color: context.colors.muted,
+          ),
         ),
         const SizedBox(height: 14),
         TextField(
@@ -576,15 +755,19 @@ class _SyncSectionState extends State<_SyncSection> {
           ),
         ),
         const SizedBox(height: 6),
-        const Text(
+        Text(
           'Le token est gardé sur ce téléphone uniquement. Limite-le à ce dépôt, avec le droit « Contents : lecture et écriture ».',
-          style: TextStyle(fontSize: 11.5, height: 1.4, color: Tokens.muted2),
+          style: TextStyle(
+            fontSize: 11.5,
+            height: 1.4,
+            color: context.colors.muted2,
+          ),
         ),
         if (_error != null) ...[
           const SizedBox(height: 10),
           Text(
             _error!,
-            style: const TextStyle(fontSize: 12.5, color: Tokens.danger),
+            style: TextStyle(fontSize: 12.5, color: context.colors.danger),
           ),
         ],
         const SizedBox(height: 14),
@@ -625,32 +808,32 @@ class _SyncSectionState extends State<_SyncSection> {
         const SizedBox(height: 10),
         Text(
           status(),
-          style: const TextStyle(fontSize: 12.5, color: Tokens.muted),
+          style: TextStyle(fontSize: 12.5, color: context.colors.muted),
         ),
         if (c.lastError.isNotEmpty) ...[
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: Tokens.dangerSoft,
+              color: context.colors.dangerSoft,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(
+                Icon(
                   Icons.error_outline_rounded,
                   size: 16,
-                  color: Tokens.danger,
+                  color: context.colors.danger,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     c.lastError,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.2,
                       height: 1.4,
-                      color: Tokens.danger,
+                      color: context.colors.danger,
                     ),
                   ),
                 ),

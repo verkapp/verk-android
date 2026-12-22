@@ -34,6 +34,9 @@ class TodoStore extends ChangeNotifier {
   static const _autoDeferKey = 'todo.autodefer.v1';
   static const _uuid = Uuid();
 
+  /// Sections repliées des listes, propres à l'appareil.
+  static const _collapsedKey = 'todo.collapsed.v1';
+
   static const maxTagName = 32;
   static const maxTaskTags = 12;
   static const tagColors = [
@@ -96,6 +99,16 @@ class TodoStore extends ChangeNotifier {
         !profiles.any((p) => p.id == activeProfileId)) {
       activeProfileId = null;
     }
+  }
+
+  Set<String> get collapsedSections =>
+      (_prefs.getStringList(_collapsedKey) ?? const []).toSet();
+
+  void toggleSection(String key) {
+    final set = collapsedSections;
+    if (!set.remove(key)) set.add(key);
+    _prefs.setStringList(_collapsedKey, set.toList());
+    notifyListeners();
   }
 
   void _seedProfiles() {

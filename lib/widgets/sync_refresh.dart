@@ -37,7 +37,7 @@ class SyncRefresh extends StatelessWidget {
     return RefreshIndicator(
       onRefresh: () => _refresh(context),
       color: a.color,
-      backgroundColor: Tokens.surface,
+      backgroundColor: context.colors.surface,
       child: child,
     );
   }

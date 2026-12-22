@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../models.dart';
+import '../store.dart';
 import '../theme.dart';
 
 class Eyebrow extends StatelessWidget {
@@ -8,95 +11,265 @@ class Eyebrow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     text.toUpperCase(),
-    style: const TextStyle(
+    style: TextStyle(
       fontSize: 11,
       fontWeight: FontWeight.w600,
       letterSpacing: 1.1,
-      color: Tokens.muted,
+      color: context.colors.muted,
     ),
   );
 }
 
-class PageHead extends StatelessWidget {
-  final String eyebrow, title;
-  final String? subtitle;
-  const PageHead({
-    super.key,
-    required this.eyebrow,
-    required this.title,
-    this.subtitle,
-  });
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 22),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Eyebrow(eyebrow),
-        const SizedBox(height: 7),
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 28,
-            height: 1.15,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.9,
-          ),
-        ),
-        if (subtitle != null) ...[
-          const SizedBox(height: 7),
-          Text(
-            subtitle!,
-            style: const TextStyle(fontSize: 13.5, color: Tokens.muted),
-          ),
-        ],
-      ],
-    ),
-  );
-}
+/// Une vue : un panneau arrondi posé sur le fond gris, avec son en-tête fixe et,
+/// au besoin, le bouton flottant carré.
+class Panel extends StatelessWidget {
+  final Widget header, body;
+  final Widget? fab;
+  const Panel({super.key, required this.header, required this.body, this.fab});
 
-class GroupHead extends StatelessWidget {
-  final String label;
-  final int count;
-  const GroupHead(this.label, this.count, {super.key});
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(2, 0, 0, 11),
-    child: Row(
-      children: [
-        Text(
-          label.toUpperCase(),
-          style: const TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 1,
-            color: Tokens.muted,
-          ),
-        ),
-        const SizedBox(width: 9),
-        Container(
-          constraints: const BoxConstraints(minWidth: 18),
-          height: 18,
-          padding: const EdgeInsets.symmetric(horizontal: 5),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: Tokens.surfaceMuted,
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Text(
-            '$count',
-            style: const TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w600,
-              color: Tokens.muted,
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final radius = BorderRadius.circular(Tokens.panelRadius);
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              boxShadow: c.panelShadow,
+            ),
+            child: Material(
+              color: c.bg,
+              borderRadius: radius,
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                children: [
+                  Column(
+                    children: [
+                      header,
+                      Expanded(child: body),
+                    ],
+                  ),
+                  if (fab != null)
+                    Positioned(right: 16, bottom: 16, child: fab!),
+                ],
+              ),
             ),
           ),
         ),
-        const SizedBox(width: 12),
-        const Expanded(child: Divider(height: 1, color: Tokens.line)),
+      ),
+    );
+  }
+}
+
+/// En-tête de panneau : titre, sous-titre, actions, et un filet dessous.
+class PageHead extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final Widget? leading;
+  final List<Widget> actions;
+  const PageHead({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.leading,
+    this.actions = const [],
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 58),
+      padding: EdgeInsets.fromLTRB(leading == null ? 16 : 6, 8, 8, 8),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: c.line)),
+      ),
+      child: Row(
+        children: [
+          if (leading != null) ...[leading!, const SizedBox(width: 4)],
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    height: 1.25,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.36,
+                  ),
+                ),
+                if (subtitle != null)
+                  Text(
+                    subtitle!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12.5, color: c.muted),
+                  ),
+              ],
+            ),
+          ),
+          ...actions,
+        ],
+      ),
+    );
+  }
+}
+
+/// Sélecteur de profil, comme en haut de la barre latérale du desktop.
+class ProfileMenu extends StatelessWidget {
+  const ProfileMenu({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<TodoStore>();
+    final c = context.colors;
+    if (store.profiles.length < 2) return const SizedBox.shrink();
+    final Profile? active = store.activeProfile;
+    PopupMenuItem<String> item(String id, String label, Color dot) =>
+        PopupMenuItem(
+          value: id,
+          height: 40,
+          child: Row(
+            children: [
+              Container(
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Text(label, overflow: TextOverflow.ellipsis)),
+              if ((active?.id ?? '') == id)
+                Icon(
+                  Icons.check_rounded,
+                  size: 16,
+                  color: context.accent.color,
+                ),
+            ],
+          ),
+        );
+    return PopupMenuButton<String>(
+      tooltip: 'Changer de profil',
+      position: PopupMenuPosition.under,
+      onSelected: (id) => store.setActiveProfile(id.isEmpty ? null : id),
+      itemBuilder: (_) => [
+        item('', 'Tous les profils', c.muted2),
+        for (final p in store.orderedProfiles) item(p.id, p.name, p.colorValue),
       ],
-    ),
-  );
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 24,
+              height: 24,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: active?.colorValue ?? c.surfaceMuted,
+                borderRadius: BorderRadius.circular(7),
+              ),
+              child: active == null || active.name.isEmpty
+                  ? Icon(Icons.layers_outlined, size: 15, color: c.textSoft)
+                  : Text(
+                      active.name.characters.first.toUpperCase(),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+            ),
+            const SizedBox(width: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 90),
+              child: Text(
+                active?.name ?? 'Tous',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: c.textSoft,
+                ),
+              ),
+            ),
+            Icon(Icons.expand_more_rounded, size: 16, color: c.muted),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Titre de section repliable : libellé en gras, compteur, chevron.
+class GroupHead extends StatelessWidget {
+  final String label;
+  final int count;
+  final bool collapsed, danger;
+  final VoidCallback onToggle;
+  const GroupHead(
+    this.label,
+    this.count, {
+    super.key,
+    required this.collapsed,
+    required this.onToggle,
+    this.danger = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Semantics(
+      button: true,
+      expanded: !collapsed,
+      child: InkWell(
+        onTap: onToggle,
+        child: Container(
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: c.line)),
+          ),
+          child: Row(
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.15,
+                  color: danger ? c.danger : c.text,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '$count',
+                  style: TextStyle(fontSize: 12.5, color: c.muted),
+                ),
+              ),
+              AnimatedRotation(
+                turns: collapsed ? -.25 : 0,
+                duration: const Duration(milliseconds: 160),
+                child: Icon(
+                  Icons.expand_more_rounded,
+                  size: 18,
+                  color: c.muted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class Pill extends StatelessWidget {
@@ -139,11 +312,12 @@ class Btn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = context.accent;
+    final c = context.colors;
     final (bg, fg, border) = switch (kind) {
-      BtnKind.primary => (a.color, Colors.white, Colors.transparent),
+      BtnKind.primary => (a.fill, a.onAccent, Colors.transparent),
       BtnKind.soft => (a.soft, a.strong, Colors.transparent),
-      BtnKind.ghost => (Tokens.surface, Tokens.textSoft, Tokens.lineStrong),
-      BtnKind.danger => (Tokens.dangerSoft, Tokens.danger, Colors.transparent),
+      BtnKind.ghost => (c.surface, c.textSoft, c.lineStrong),
+      BtnKind.danger => (c.dangerSoft, c.danger, Colors.transparent),
     };
     return Opacity(
       opacity: onPressed == null ? 0.55 : 1,
@@ -157,21 +331,8 @@ class Btn extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           onTap: onPressed,
           child: Container(
-            height: 42,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: kind == BtnKind.primary
-                ? BoxDecoration(
-                    borderRadius: BorderRadius.circular(10),
-                    boxShadow: [
-                      BoxShadow(
-                        color: a.color.withValues(alpha: .35),
-                        blurRadius: 18,
-                        spreadRadius: -12,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-                  )
-                : null,
+            height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: 15),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
@@ -180,12 +341,15 @@ class Btn extends StatelessWidget {
                   Icon(icon, size: 17, color: fg),
                   const SizedBox(width: 8),
                 ],
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: fg,
+                Flexible(
+                  child: Text(
+                    label,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: fg,
+                    ),
                   ),
                 ),
               ],
@@ -197,28 +361,47 @@ class Btn extends StatelessWidget {
   }
 }
 
+/// Le « + » flottant : un carré à coins arrondis, sans ombre.
+class AddFab extends StatelessWidget {
+  final VoidCallback onPressed;
+  const AddFab({super.key, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    final a = context.accent;
+    return Tooltip(
+      message: 'Nouvelle tâche',
+      child: Material(
+        color: a.fill,
+        borderRadius: BorderRadius.circular(13),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(13),
+          onTap: onPressed,
+          child: SizedBox.square(
+            dimension: 48,
+            child: Icon(Icons.add_rounded, color: a.onAccent, size: 24),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class Surface extends StatelessWidget {
   final Widget child;
   final EdgeInsets padding;
-  final Color color;
-  final Color? borderColor;
-  final List<BoxShadow> shadow;
   const Surface({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(16),
-    this.color = Tokens.surface,
-    this.borderColor,
-    this.shadow = Tokens.shadowSm,
   });
   @override
   Widget build(BuildContext context) => Container(
     padding: padding,
     decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(Tokens.radius),
-      border: Border.all(color: borderColor ?? Tokens.line),
-      boxShadow: shadow,
+      color: context.colors.surface,
+      borderRadius: BorderRadius.circular(Tokens.panelRadius),
+      border: Border.all(color: context.colors.line),
     ),
     child: child,
   );
@@ -240,59 +423,55 @@ class EmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = context.accent;
+    final c = context.colors;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 54, 24, 40),
+      padding: const EdgeInsets.fromLTRB(24, 56, 24, 40),
       child: Column(
         children: [
           SizedBox(
-            width: 96,
-            height: 82,
+            width: 90,
+            height: 76,
             child: Stack(
               alignment: Alignment.center,
               children: [
-                Positioned(left: 2, top: 12, child: _orb(58, a.soft)),
+                Positioned(left: 2, top: 10, child: _orb(54, a.soft)),
                 Positioned(
                   right: 4,
                   bottom: 2,
                   child: _orb(
-                    44,
-                    Color.lerp(a.soft, const Color(0xFFFDF1E3), .45)!,
+                    40,
+                    Color.lerp(a.soft, const Color(0xFFF0A14A), .14)!,
                   ),
                 ),
                 Container(
-                  width: 52,
-                  height: 52,
+                  width: 48,
+                  height: 48,
                   decoration: BoxDecoration(
-                    color: Tokens.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Tokens.line),
-                    boxShadow: Tokens.shadowMd,
+                    color: c.surface,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: c.line),
                   ),
-                  child: Icon(icon, color: a.color, size: 26),
+                  child: Icon(icon, color: a.color, size: 24),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
           Text(
             title,
             style: const TextStyle(
-              fontSize: 18,
+              fontSize: 17,
               fontWeight: FontWeight.w600,
-              letterSpacing: -0.5,
+              letterSpacing: -0.35,
             ),
           ),
           const SizedBox(height: 6),
           Text(
             text,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 13,
-              height: 1.5,
-              color: Tokens.muted,
-            ),
+            style: TextStyle(fontSize: 13, height: 1.5, color: c.muted),
           ),
-          if (action != null) ...[const SizedBox(height: 18), action!],
+          if (action != null) ...[const SizedBox(height: 16), action!],
         ],
       ),
     );
@@ -303,6 +482,89 @@ class EmptyState extends StatelessWidget {
     height: s,
     decoration: BoxDecoration(color: c, shape: BoxShape.circle),
   );
+}
+
+/// Case à cocher carrée arrondie des tâches et sous-tâches. La bordure dit
+/// l'état : rouge en retard, accent pour aujourd'hui, pointillés si commencée.
+class TaskCheckbox extends StatelessWidget {
+  final bool checked, wontDo, overdue, dueToday, started;
+  const TaskCheckbox({
+    super.key,
+    required this.checked,
+    this.wontDo = false,
+    this.overdue = false,
+    this.dueToday = false,
+    this.started = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final a = context.accent;
+    final c = context.colors;
+    final border = wontDo
+        ? c.lineStrong
+        : checked
+        ? a.fill
+        : started || (dueToday && !overdue)
+        ? a.color
+        : overdue
+        ? c.danger
+        : c.controlBorder;
+    return CustomPaint(
+      foregroundPainter: BoxBorderPainter(border, dashed: started && !checked),
+      child: Container(
+        width: 18,
+        height: 18,
+        decoration: BoxDecoration(
+          color: wontDo
+              ? c.surfaceMuted
+              : checked
+              ? a.fill
+              : c.surface,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: wontDo
+            ? Icon(Icons.close_rounded, size: 12, color: c.muted)
+            : checked
+            ? Icon(Icons.check_rounded, size: 13, color: a.onAccent)
+            : null,
+      ),
+    );
+  }
+}
+
+class BoxBorderPainter extends CustomPainter {
+  final Color color;
+  final bool dashed;
+  const BoxBorderPainter(this.color, {this.dashed = false});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          (Offset.zero & size).deflate(.75),
+          const Radius.circular(5.25),
+        ),
+      );
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    if (!dashed) {
+      canvas.drawPath(path, paint);
+      return;
+    }
+    for (final metric in path.computeMetrics()) {
+      for (var d = 0.0; d < metric.length; d += 6) {
+        canvas.drawPath(metric.extractPath(d, d + 3.5), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(BoxBorderPainter old) =>
+      old.color != color || old.dashed != dashed;
 }
 
 /// Le logo de Verk : le monogramme « v. » sur une pastille à l'accent, suivi du
@@ -340,7 +602,7 @@ class VerkBrand extends StatelessWidget {
             fontSize: size * .58,
             fontWeight: FontWeight.w600,
             letterSpacing: -size * .02,
-            color: Tokens.text,
+            color: context.colors.text,
           ),
         ),
       ],

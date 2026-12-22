@@ -73,6 +73,10 @@ String formatLongDate(DateTime d) {
   return cap(d.year == DateTime.now().year ? base : '$base ${d.year}');
 }
 
+/// « Mar. 22 déc. », pour les champs étroits.
+String formatMediumDate(DateTime d) =>
+    '${_weekdaysShort[d.weekday - 1]}. ${formatShortDate(d.millisecondsSinceEpoch)}';
+
 String dayKey(int ms) {
   final d = dt(ms);
   return '${d.year}-${two(d.month)}-${two(d.day)}';
@@ -214,6 +218,25 @@ String createdAgo(int ms) {
   if (days < 7) return 'il y a $days j';
   if (days < 30) return 'il y a ${days ~/ 7} sem.';
   return 'le ${formatShortDate(ms)}';
+}
+
+const defaultSlotMinutes = 60;
+
+int slotMinutes(Task t) => t.duration > 0 ? t.duration : defaultSlotMinutes;
+
+bool isPlannedToday(Task t) =>
+    t.plannedAt != null && isSameDay(dt(t.plannedAt!), DateTime.now());
+
+/// « 09:00 – 10:30 », précédé du jour quand le créneau n'est pas aujourd'hui.
+String? formatSlot(Task t) {
+  final at = t.plannedAt;
+  if (at == null) return null;
+  final range =
+      '${formatTime(at)} – ${formatTime(at + slotMinutes(t) * 60000)}';
+  if (isPlannedToday(t)) return range;
+  final d = dt(at);
+  final day = _weekdaysShort[d.weekday - 1].toLowerCase();
+  return '$day. ${formatShortDate(at)} · $range';
 }
 
 int elapsedMs(Task t) =>

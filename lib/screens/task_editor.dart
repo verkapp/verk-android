@@ -6,6 +6,7 @@ import '../models.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/tags.dart';
 
 Future<bool?> openTaskEditor(
   BuildContext context, {
@@ -35,6 +36,8 @@ class _TaskEditorState extends State<TaskEditor> {
   TimeOfDay? _time;
   late String _profileId;
   Task? _task;
+  late List<String> _tags;
+  bool _tagsTouched = false;
 
   @override
   void initState() {
@@ -43,6 +46,7 @@ class _TaskEditorState extends State<TaskEditor> {
     _title = TextEditingController(
       text: _task?.title ?? widget.initialTitle ?? '',
     );
+    _tags = [...?_task?.tags];
     _title.selection = TextSelection.collapsed(offset: _title.text.length);
     _desc = TextEditingController(text: _task?.description ?? '');
     final due = _task?.dueAt;
@@ -87,6 +91,7 @@ class _TaskEditorState extends State<TaskEditor> {
         description: _desc.text,
         dueAt: _dueAt,
         profileId: _profileId,
+        tags: _tags,
       );
     } else {
       store.updateTask(
@@ -95,6 +100,7 @@ class _TaskEditorState extends State<TaskEditor> {
         description: _desc.text,
         dueAt: _dueAt,
         profileId: _profileId,
+        tags: _tagsTouched ? _tags : null,
       );
     }
     Navigator.of(context).pop(true);
@@ -128,17 +134,13 @@ class _TaskEditorState extends State<TaskEditor> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        backgroundColor: Tokens.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(Tokens.radius),
-        ),
         title: const Text(
           'Supprimer cette tâche ?',
           style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
         ),
-        content: const Text(
+        content: Text(
           'Elle sera définitivement effacée, avec ses sous-tâches.',
-          style: TextStyle(color: Tokens.muted),
+          style: TextStyle(color: c.colors.muted),
         ),
         actions: [
           TextButton(
@@ -147,10 +149,10 @@ class _TaskEditorState extends State<TaskEditor> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(c, true),
-            child: const Text(
+            child: Text(
               'Supprimer',
               style: TextStyle(
-                color: Tokens.danger,
+                color: c.colors.danger,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -167,28 +169,24 @@ class _TaskEditorState extends State<TaskEditor> {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<TodoStore>();
-    final a = context.accent;
+    final c = context.colors;
     final task = _task;
+    final slot = task == null ? null : formatSlot(task);
 
-    return Scaffold(
-      appBar: AppBar(
+    return Panel(
+      header: PageHead(
+        title: task == null ? 'Nouvelle' : 'Tâche',
         leading: IconButton(
-          icon: const Icon(Icons.close_rounded, color: Tokens.muted),
+          icon: Icon(Icons.close_rounded, color: c.muted),
+          tooltip: 'Fermer',
           onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          task == null ? 'Nouvelle tâche' : 'Modifier la tâche',
-          style: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            letterSpacing: -0.3,
-          ),
         ),
         actions: [
           if (task != null && !task.done)
             IconButton(
-              icon: const Icon(Icons.block_rounded, color: Tokens.muted),
+              icon: Icon(Icons.block_rounded, color: c.muted, size: 20),
               tooltip: 'Ne pas faire',
+              visualDensity: VisualDensity.compact,
               onPressed: () {
                 final messenger = ScaffoldMessenger.of(context);
                 store.setWontDo(task);
@@ -205,137 +203,152 @@ class _TaskEditorState extends State<TaskEditor> {
             ),
           if (task != null)
             IconButton(
-              icon: const Icon(
+              icon: Icon(
                 Icons.delete_outline_rounded,
-                color: Tokens.danger,
+                color: c.danger,
+                size: 20,
               ),
               tooltip: 'Supprimer',
+              visualDensity: VisualDensity.compact,
               onPressed: _delete,
             ),
-          Padding(
-            padding: const EdgeInsets.only(right: 12, left: 4),
-            child: Center(
-              child: SizedBox(
-                height: 36,
-                child: Btn('Enregistrer', onPressed: _save),
-              ),
-            ),
-          ),
+          const SizedBox(width: 4),
+          Btn('Enregistrer', onPressed: _save),
         ],
       ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-          children: [
-            const _Label('Titre'),
-            TextField(
-              controller: _title,
-              autofocus: task == null,
-              maxLength: 240,
-              textCapitalization: TextCapitalization.sentences,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-              decoration: const InputDecoration(
-                hintText: 'Que faut-il faire ?',
-                counterText: '',
-              ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
+        children: [
+          TextField(
+            controller: _title,
+            autofocus: task == null,
+            maxLength: 240,
+            minLines: 1,
+            maxLines: 4,
+            textInputAction: TextInputAction.done,
+            textCapitalization: TextCapitalization.sentences,
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.36,
             ),
-            const SizedBox(height: 18),
-            const _Label('Description'),
-            TextField(
-              controller: _desc,
-              minLines: 3,
-              maxLines: 6,
-              textCapitalization: TextCapitalization.sentences,
-              style: const TextStyle(fontSize: 13.5),
-              decoration: const InputDecoration(
-                hintText: 'Détails, contexte, liens…',
-              ),
+            decoration: const InputDecoration(
+              hintText: 'Que faut-il faire ?',
+              counterText: '',
+              filled: false,
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              contentPadding: EdgeInsets.symmetric(vertical: 8),
             ),
-            const SizedBox(height: 18),
-            const _Label('Échéance'),
-            Row(
+          ),
+          const SizedBox(height: 8),
+          const _Label('Échéance', Icons.calendar_today_rounded),
+          Row(
+            children: [
+              Expanded(
+                child: _PickerField(
+                  icon: Icons.flag_outlined,
+                  text: _date == null ? 'Sans date' : formatMediumDate(_date!),
+                  active: _date != null,
+                  onTap: _pickDate,
+                  onClear: _date == null
+                      ? null
+                      : () => setState(() {
+                          _date = null;
+                          _time = null;
+                        }),
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 116,
+                child: _PickerField(
+                  icon: Icons.schedule_rounded,
+                  text: _time == null
+                      ? 'Heure'
+                      : '${two(_time!.hour)}:${two(_time!.minute)}',
+                  active: _time != null,
+                  onTap: _date == null ? null : _pickTime,
+                  onClear: _time == null
+                      ? null
+                      : () => setState(() => _time = null),
+                ),
+              ),
+            ],
+          ),
+          if (slot != null) ...[
+            const SizedBox(height: 16),
+            const _Label('Créneau', Icons.schedule_rounded),
+            Text(slot, style: TextStyle(fontSize: 13.5, color: c.textSoft)),
+          ],
+          const SizedBox(height: 16),
+          const _Label('Étiquettes', Icons.sell_outlined),
+          TagPicker(
+            value: _tags,
+            onChanged: (v) => setState(() {
+              _tags = v;
+              _tagsTouched = true;
+            }),
+          ),
+          if (store.profiles.length > 1) ...[
+            const SizedBox(height: 16),
+            const _Label('Profil', Icons.folder_outlined),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
               children: [
-                Expanded(
-                  child: _PickerField(
-                    icon: Icons.calendar_today_rounded,
-                    text: _date == null ? 'Sans date' : formatLongDate(_date!),
-                    active: _date != null,
-                    onTap: _pickDate,
-                    onClear: _date == null
-                        ? null
-                        : () => setState(() {
-                            _date = null;
-                            _time = null;
-                          }),
+                for (final p in store.orderedProfiles)
+                  ChoiceChip(
+                    label: Text(p.name),
+                    selected: _profileId == p.id,
+                    onSelected: (_) => setState(() => _profileId = p.id),
+                    avatar: CircleAvatar(
+                      radius: 4,
+                      backgroundColor: p.colorValue,
+                    ),
+                    showCheckmark: false,
+                    selectedColor: c.surfaceMuted,
+                    backgroundColor: c.surface,
+                    side: BorderSide(
+                      color: _profileId == p.id ? c.lineStrong : c.line,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    labelStyle: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: _profileId == p.id ? c.text : c.muted,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                SizedBox(
-                  width: 130,
-                  child: _PickerField(
-                    icon: Icons.schedule_rounded,
-                    text: _time == null
-                        ? 'Heure'
-                        : '${two(_time!.hour)}:${two(_time!.minute)}',
-                    active: _time != null,
-                    onTap: _date == null ? null : _pickTime,
-                    onClear: _time == null
-                        ? null
-                        : () => setState(() => _time = null),
-                  ),
-                ),
               ],
             ),
-            if (store.profiles.length > 1) ...[
-              const SizedBox(height: 18),
-              const _Label('Profil'),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final p in store.orderedProfiles)
-                    ChoiceChip(
-                      label: Text(p.name),
-                      selected: _profileId == p.id,
-                      onSelected: (_) => setState(() => _profileId = p.id),
-                      avatar: CircleAvatar(
-                        radius: 4,
-                        backgroundColor: p.colorValue,
-                      ),
-                      showCheckmark: false,
-                      selectedColor: a.soft,
-                      backgroundColor: Tokens.surface,
-                      side: BorderSide(
-                        color: _profileId == p.id
-                            ? a.color.withValues(alpha: .2)
-                            : Tokens.line,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      labelStyle: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: _profileId == p.id ? a.strong : Tokens.textSoft,
-                      ),
-                    ),
-                ],
-              ),
-            ],
-            if (task != null) ...[
-              const SizedBox(height: 26),
-              _Subtasks(task: task, controller: _newSub),
-              const SizedBox(height: 20),
-              Center(
-                child: Text(
-                  'Créée ${createdAgo(task.createdAt)}'
-                  '${store.settings.timeTracking && elapsedMs(task) > 0 ? ' · ${formatDuration(elapsedMs(task))} passées' : ''}',
-                  style: const TextStyle(fontSize: 11.5, color: Tokens.muted2),
-                ),
-              ),
-            ],
           ],
-        ),
+          const SizedBox(height: 16),
+          const _Label('Description', Icons.notes_rounded),
+          TextField(
+            controller: _desc,
+            minLines: 3,
+            maxLines: 8,
+            textCapitalization: TextCapitalization.sentences,
+            style: const TextStyle(fontSize: 13.5, height: 1.5),
+            decoration: const InputDecoration(
+              hintText: 'Détails, contexte, liens…',
+            ),
+          ),
+          if (task != null) ...[
+            const SizedBox(height: 22),
+            _Subtasks(task: task, controller: _newSub),
+            const SizedBox(height: 20),
+            Text(
+              'Créée ${createdAgo(task.createdAt)}'
+              '${store.settings.timeTracking && elapsedMs(task) > 0 ? ' · ${formatDuration(elapsedMs(task))} passées' : ''}',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11.5, color: c.muted2),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -343,11 +356,25 @@ class _TaskEditorState extends State<TaskEditor> {
 
 class _Label extends StatelessWidget {
   final String text;
-  const _Label(this.text);
+  final IconData icon;
+  const _Label(this.text, this.icon);
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 7, left: 2),
-    child: Eyebrow(text),
+    padding: const EdgeInsets.only(bottom: 7),
+    child: Row(
+      children: [
+        Icon(icon, size: 13, color: context.colors.muted),
+        const SizedBox(width: 6),
+        Text(
+          text,
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w500,
+            color: context.colors.muted,
+          ),
+        ),
+      ],
+    ),
   );
 }
 
@@ -366,43 +393,42 @@ class _PickerField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = context.accent;
+    final c = context.colors;
     return Opacity(
       opacity: onTap == null ? .5 : 1,
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
         onTap: onTap,
         child: Container(
-          height: 46,
-          padding: const EdgeInsets.only(left: 12, right: 4),
+          height: 42,
+          padding: const EdgeInsets.only(left: 11, right: 2),
           decoration: BoxDecoration(
-            color: Tokens.surface,
+            color: c.surface,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: Tokens.lineStrong),
+            border: Border.all(color: c.lineStrong),
           ),
           child: Row(
             children: [
-              Icon(icon, size: 16, color: active ? a.color : Tokens.muted2),
-              const SizedBox(width: 9),
+              Icon(icon, size: 15, color: active ? a.color : c.muted2),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   text,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 13.5,
-                    color: active ? Tokens.text : Tokens.muted2,
-                    fontWeight: active ? FontWeight.w500 : FontWeight.w400,
+                    color: active ? c.text : c.muted2,
                   ),
                 ),
               ),
               if (onClear != null)
                 IconButton(
                   onPressed: onClear,
-                  icon: const Icon(
-                    Icons.close_rounded,
-                    size: 16,
-                    color: Tokens.muted,
-                  ),
+                  icon: Icon(Icons.close_rounded, size: 15, color: c.muted),
                   visualDensity: VisualDensity.compact,
+                  constraints: const BoxConstraints(minWidth: 30),
+                  padding: EdgeInsets.zero,
                 ),
             ],
           ),
@@ -420,110 +446,81 @@ class _Subtasks extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<TodoStore>();
-    final a = context.accent;
+    final c = context.colors;
     final done = task.subtasks.where((s) => s.done).length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            const Eyebrow('Sous-tâches'),
-            const SizedBox(width: 8),
-            if (task.subtasks.isNotEmpty)
-              Text(
-                '$done/${task.subtasks.length}',
-                style: const TextStyle(fontSize: 11.5, color: Tokens.muted),
-              ),
-          ],
-        ),
-        if (task.subtasks.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: subtaskProgress(task) / 100,
-              minHeight: 4,
-              backgroundColor: Tokens.surfaceMuted,
-              valueColor: AlwaysStoppedAnimation(a.color),
-            ),
+        Container(
+          padding: const EdgeInsets.only(bottom: 8),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: c.line)),
           ),
-        ],
-        const SizedBox(height: 10),
+          child: Row(
+            children: [
+              const Text(
+                'Sous-tâches',
+                style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  task.subtasks.isEmpty ? '' : '$done/${task.subtasks.length}',
+                  style: TextStyle(fontSize: 12.5, color: c.muted),
+                ),
+              ),
+            ],
+          ),
+        ),
         ReorderableListView.builder(
           shrinkWrap: true,
+          padding: EdgeInsets.zero,
           physics: const NeverScrollableScrollPhysics(),
           buildDefaultDragHandles: false,
           itemCount: task.subtasks.length,
           onReorderItem: (o, n) => store.reorderSubtasks(task, o, n),
           itemBuilder: (_, i) {
             final s = task.subtasks[i];
-            return Container(
+            return Material(
               key: ValueKey(s.id),
-              margin: const EdgeInsets.only(bottom: 6),
-              decoration: BoxDecoration(
-                color: Tokens.surface,
-                borderRadius: BorderRadius.circular(Tokens.radiusSm),
-                border: Border.all(color: Tokens.line),
-              ),
+              color: c.bg,
               child: Row(
                 children: [
-                  ReorderableDragStartListener(
-                    index: i,
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 12,
-                      ),
-                      child: Icon(
-                        Icons.drag_indicator_rounded,
-                        size: 17,
-                        color: Tokens.muted2,
-                      ),
-                    ),
-                  ),
                   GestureDetector(
+                    behavior: HitTestBehavior.opaque,
                     onTap: () => store.toggleSubtask(s),
-                    child: Container(
-                      width: 19,
-                      height: 19,
-                      decoration: BoxDecoration(
-                        color: s.done ? a.color : Tokens.surface,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: s.done ? a.color : Tokens.checkBorder,
-                          width: 1.5,
-                        ),
-                      ),
-                      child: s.done
-                          ? const Icon(
-                              Icons.check_rounded,
-                              size: 13,
-                              color: Colors.white,
-                            )
-                          : null,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(2, 11, 11, 11),
+                      child: TaskCheckbox(checked: s.done),
                     ),
                   ),
-                  const SizedBox(width: 11),
                   Expanded(
                     child: Text(
                       s.title,
                       style: TextStyle(
                         fontSize: 13.5,
-                        color: s.done ? Tokens.muted : Tokens.text,
+                        color: s.done ? c.muted : c.text,
                         decoration: s.done ? TextDecoration.lineThrough : null,
-                        decorationColor: const Color(0xFFCBC6BF),
+                        decorationColor: c.strike,
                       ),
                     ),
                   ),
                   IconButton(
                     onPressed: () => store.deleteSubtask(task, s),
-                    icon: const Icon(
-                      Icons.close_rounded,
-                      size: 16,
-                      color: Tokens.muted2,
-                    ),
+                    icon: Icon(Icons.close_rounded, size: 16, color: c.muted2),
                     visualDensity: VisualDensity.compact,
+                  ),
+                  ReorderableDragStartListener(
+                    index: i,
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Icon(
+                        Icons.drag_indicator_rounded,
+                        size: 16,
+                        color: c.muted2,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -540,7 +537,12 @@ class _Subtasks extends StatelessWidget {
           style: const TextStyle(fontSize: 13.5),
           decoration: InputDecoration(
             hintText: 'Ajouter une sous-tâche…',
-            prefixIcon: Icon(Icons.add_rounded, size: 18, color: a.strong),
+            filled: false,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            prefixIconConstraints: const BoxConstraints(minWidth: 31),
+            prefixIcon: Icon(Icons.add_rounded, size: 18, color: c.muted2),
           ),
         ),
       ],
